@@ -534,7 +534,6 @@ pub async fn transcribe_local(
     chunk_secs: Option<f32>,
 ) -> Result<String, String> {
     let dir = model_dir(&app, &model)?;
-    let wav = STANDARD.decode(audio_b64).map_err(|e| e.to_string())?;
     let slot = state.slot.clone();
     let mode = state
         .device_mode
@@ -559,6 +558,9 @@ pub async fn transcribe_local(
     // Durée max par morceau (réglable dans Paramètres), bornée pour rester raisonnable.
     let chunk_secs = chunk_secs.unwrap_or(MAX_CHUNK_SECS).clamp(5.0, 120.0);
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        // Décodage base64 dans le thread bloquant : un gros fichier ne monopolise
+        // pas un worker du runtime async.
+        let wav = STANDARD.decode(audio_b64).map_err(|e| e.to_string())?;
         let mut guard = slot
             .lock()
             .map_err(|_| "Verrou du modèle indisponible".to_string())?;

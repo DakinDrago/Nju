@@ -8,7 +8,7 @@
     DialogTitle,
   } from "$lib/components/ui/dialog";
   import { Button } from "$lib/components/ui/button";
-  import { Sparkles, Wrench, SlidersHorizontal } from "lucide-svelte";
+  import { Sparkles, Wrench, SlidersHorizontal } from "@lucide/svelte";
   import { whatsNew } from "$lib/whats-new.svelte";
 
   const sectionIcons: Record<string, typeof Sparkles> = {

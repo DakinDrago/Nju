@@ -39,8 +39,8 @@ jobs:
       - name: Cargo check
         run: cargo check --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
 
-      - name: Cargo test (ctc)
-        run: cargo test --manifest-path src-tauri/Cargo.toml ctc
+      - name: Cargo test
+        run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
 
   frontend:
     runs-on: ubuntu-22.04
@@ -56,6 +56,9 @@ jobs:
 
       - name: Install frontend deps
         run: bun install --frozen-lockfile
+
+      - name: Frontend type-check
+        run: bun run check
 
       - name: Frontend build
         run: bun run build

@@ -15,14 +15,18 @@
   } from "$lib/components/ui/dropdown-menu";
   import { microphone } from "$lib/stores";
   import { settings } from "$lib/settings.svelte";
-  import { Mic, MicOff, Copy, Check, AlertCircle, FileUp, Loader2 } from "lucide-svelte";
+  import { Mic, MicOff, Copy, Check, AlertCircle, FileUp, Loader2 } from "@lucide/svelte";
   import { toast } from "svelte-sonner";
-  import { listen } from "@tauri-apps/api/event";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+  import { toggleRequests, consumeRecordingToggle } from "$lib/recording";
 
   const engineState = $derived(
     engines.active ? (engines.status[engines.active.id]?.state ?? "unknown") : "unknown",
   );
+
+  // L'annulation n'existe que pour le moteur local : une requête serveur ne
+  // peut pas être interrompue proprement côté Rust.
+  const canCancel = $derived(engines.active?.kind === "local");
 
   // Tous les moteurs (modèles locaux + serveurs) pour le sélecteur rapide
   const allEngines = $derived([
@@ -45,7 +49,6 @@
 
   let stream: MediaStream | null = null;
   let mediaRecorder: MediaRecorder | null = null;
-  let recordedChunks: Blob[] = [];
   let recordStartTime = 0;
   let startToken = 0;
   let acquireToken = 0;
@@ -102,34 +105,72 @@
     return acquired;
   }
 
+  /**
+   * Demande une fois l'autorisation micro puis referme immédiatement le flux :
+   * les libellés des périphériques deviennent disponibles sans laisser le micro
+   * ouvert en permanence.
+   */
+  let micPrimed = false;
+  async function primeMicPermission() {
+    if (micPrimed || recording || stream) return;
+    micPrimed = true;
+    try {
+      const primed = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Un enregistrement a pu démarrer entre-temps : on ne vole pas son flux.
+      if (recording || stream) {
+        primed.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      primed.getTracks().forEach((t) => t.stop());
+      void microphone.loadDevices(true);
+    } catch {
+      // Refus ou absence de micro : l'utilisateur sera averti au démarrage.
+    }
+  }
+
+  /** Message d'erreur : une annulation n'est pas une erreur. */
+  function handleTranscribeError(err: unknown) {
+    const message = String(err);
+    if (/annul/i.test(message)) {
+      status = "Transcription annulée";
+      return;
+    }
+    result = "Erreur : " + message;
+    status = "Erreur";
+    console.error(err);
+  }
+
   onMount(() => {
     let cancelled = false;
-    const unsub = microphone.subscribe((id) => {
-      if (cancelled || recording) return;
+
+    // Changement de micro : on ne rouvre le flux que s'il était déjà ouvert.
+    // (Le micro n'est plus acquis au démarrage, seulement à la demande.)
+    const unsubMic = microphone.subscribe((id) => {
+      if (cancelled || recording || !stream) return;
       void acquireStream(id || undefined);
     });
 
-    // Raccourci global (Ctrl+Maj+Espace) : bascule l'enregistrement depuis n'importe quelle appli.
-    let unlistenToggle: (() => void) | null = null;
-    listen("toggle-recording", () => {
+    // Raccourci global (Ctrl+Maj+Espace), relayé par le layout pour fonctionner
+    // depuis n'importe quelle page.
+    const unsubToggle = toggleRequests.subscribe(() => {
+      if (cancelled || !consumeRecordingToggle()) return;
       if (recording) void stop();
       else void start();
-    })
-      .then((f) => {
-        unlistenToggle = f;
-      })
-      .catch((e) => console.error("Écoute toggle-recording impossible:", e));
+    });
+
+    void primeMicPermission();
 
     return () => {
       cancelled = true;
-      unsub();
-      unlistenToggle?.();
+      unsubMic();
+      unsubToggle();
+      stopElapsedTimer();
       stream?.getTracks().forEach((t) => t.stop());
     };
   });
 
   async function start() {
-    if (recording) return;
+    if (recording || transcribing || processingFile) return;
 
     const token = ++startToken;
 
@@ -152,7 +193,7 @@
     if (!stream) return;
     const activeStream = stream;
 
-    recordedChunks = [];
+    const chunks: Blob[] = [];
     
     const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
       ? "audio/webm;codecs=opus"
@@ -160,24 +201,26 @@
         ? "audio/webm"
         : "";
     
+    let recorder: MediaRecorder;
     try {
-      mediaRecorder = new MediaRecorder(activeStream, mimeType ? { mimeType } : undefined);
+      recorder = new MediaRecorder(activeStream, mimeType ? { mimeType } : undefined);
     } catch (e) {
       console.warn("MediaRecorder fallback:", e);
-      mediaRecorder = new MediaRecorder(activeStream);
+      recorder = new MediaRecorder(activeStream);
     }
+    mediaRecorder = recorder;
 
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) recordedChunks.push(e.data);
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
     };
 
-    mediaRecorder.onstop = async () => {
-      const blob = new Blob(recordedChunks, { type: mediaRecorder?.mimeType || "audio/webm" });
-      recordedChunks = [];
-      
+    recorder.onstop = async () => {
+      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      stopElapsedTimer();
+
       // Durée mesurée au chrono (fiable, indépendante du codec ; seuil réglable dans Paramètres)
-      const elapsedSec = (Date.now() - recordStartTime) / 1000;
-      if (elapsedSec < settings.data.minRecordSec) {
+      const recordedSec = (Date.now() - recordStartTime) / 1000;
+      if (recordedSec < settings.data.minRecordSec) {
         status = "Trop court, maintiens plus longtemps";
         return;
       }
@@ -206,17 +249,16 @@
           }
         }
       } catch (err) {
-        result = "Erreur : " + String(err);
-        status = "Erreur";
-        console.error(err);
+        handleTranscribeError(err);
       } finally {
         transcribing = false;
         progress = null;
       }
     };
 
-    mediaRecorder.start(100);
+    recorder.start(100);
     recordStartTime = Date.now();
+    startElapsedTimer();
     recording = true;
     status = "Enregistrement...";
   }
@@ -228,21 +270,30 @@
     startToken++;
     if (!recording || !mediaRecorder) return;
     recording = false;
+    stopElapsedTimer();
     mediaRecorder.stop();
+    // Libère le micro dès la fin de l'enregistrement : l'indicateur système
+    // s'éteint et le flux ne reste pas ouvert entre deux utilisations.
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
   }
 
   async function cancel() {
+    if (!canCancel) return;
+    status = "Annulation…";
     await cancelTranscription();
   }
 
   async function copyToClipboard() {
     if (!result) return;
     try {
-      await navigator.clipboard.writeText(result);
+      // Même API que la copie automatique : `navigator.clipboard` n'est pas
+      // garanti dans toutes les WebView (contexte non sécurisé sous Linux).
+      await writeText(result);
       copied = true;
       toast.success("Copié dans le presse-papiers");
-      setTimeout(() => copied = false, 2000);
-    } catch (e) {
+      setTimeout(() => (copied = false), 2000);
+    } catch {
       toast.error("Impossible de copier");
     }
   }
@@ -316,9 +367,7 @@
         }
       }
     } catch (err) {
-      result = "Erreur : " + String(err);
-      status = "Erreur";
-      console.error(err);
+      handleTranscribeError(err);
     } finally {
       processingFile = false;
       transcribing = false;
@@ -412,7 +461,7 @@
     onpointercancel={stop}
     oncontextmenu={(e) => e.preventDefault()}
     aria-label={recording ? "Arrêter l'enregistrement" : "Démarrer l'enregistrement"}
-    disabled={!modelLoaded}
+    disabled={!modelLoaded || transcribing || processingFile}
   >
     <span class="flex flex-col items-center gap-1">
       {#if recording}
@@ -425,12 +474,16 @@
     </span>
   </Button>
 
-  <p class="mt-6 min-h-6 text-sm text-muted-foreground">{status}</p>
-  <div class="mt-2 flex h-7 justify-center">
-    {#if transcribing}
+  <p class="mt-6 min-h-6 text-sm text-muted-foreground">
+    {recording ? `Enregistrement… ${formatElapsed(elapsedSec)}` : status}
+  </p>
+  <div class="mt-2 flex h-7 items-center justify-center gap-2">
+    {#if transcribing && canCancel}
       <Button variant="outline" size="sm" onclick={cancel}>
         Annuler
       </Button>
+    {:else if transcribing}
+      <span class="text-xs text-muted-foreground">Annulation indisponible pour un serveur</span>
     {/if}
   </div>
 
@@ -472,16 +525,18 @@
         dragOver
           ? "border-accent bg-accent/10"
           : "border-border bg-surface hover:border-accent/50"
-      } ${processingFile ? "pointer-events-none opacity-70" : "cursor-pointer"}`}
+      } ${processingFile ? "opacity-70" : "cursor-pointer"}`}
       ondragover={(e) => {
         e.preventDefault();
-        dragOver = true;
+        if (!processingFile) dragOver = true;
       }}
       ondragleave={() => (dragOver = false)}
       ondrop={handleDrop}
-      onclick={() => fileInput?.click()}
+      onclick={() => {
+        if (!processingFile) fileInput?.click();
+      }}
       onkeydown={(e) => {
-        if (e.key === "Enter" || e.key === " ") fileInput?.click();
+        if (!processingFile && (e.key === "Enter" || e.key === " ")) fileInput?.click();
       }}
     >
       {#if processingFile}
@@ -494,9 +549,18 @@
           {/if}
         </p>
         <p class="text-xs text-muted-foreground">Les longs audios sont découpés automatiquement, patiente.</p>
-        <Button variant="outline" size="sm" onclick={cancel}>
-          Annuler
-        </Button>
+        {#if canCancel}
+          <Button
+            variant="outline"
+            size="sm"
+            onclick={(e) => {
+              e.stopPropagation();
+              cancel();
+            }}
+          >
+            Annuler
+          </Button>
+        {/if}
       {:else}
         <FileUp class="h-8 w-8 text-muted-foreground" />
         <p class="text-sm font-medium">Glisse un fichier audio ici</p>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { Button } from "$lib/components/ui/button";
-  import { Mic, History, Cpu, SlidersHorizontal } from "lucide-svelte";
+  import { Mic, History, Cpu, SlidersHorizontal } from "@lucide/svelte";
   import { cn } from "$lib/utils";
 
   const items = [

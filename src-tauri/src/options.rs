@@ -10,40 +10,87 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use ort::ep::ExecutionProvider;
 
+/// Raccourci global par défaut, aussi utilisé par `lib.rs` au démarrage.
+pub const DEFAULT_HOTKEY: &str = "Ctrl+Shift+Space";
+
 pub struct AppOptions {
     pub run_in_background: Mutex<bool>,
+    /// Raccourci actuellement enregistré (None = aucun).
+    pub hotkey: Mutex<Option<String>>,
 }
 
 impl Default for AppOptions {
     fn default() -> Self {
         Self {
             run_in_background: Mutex::new(true),
+            hotkey: Mutex::new(Some(DEFAULT_HOTKEY.to_string())),
         }
     }
 }
 
+/// Comportement commun des raccourcis : ramène la fenêtre au premier plan puis
+/// bascule l'enregistrement. L'écoute réelle de `toggle-recording` vit dans le
+/// layout de l'interface (pour fonctionner depuis n'importe quelle page).
+pub fn handle_toggle_shortcut(app: &AppHandle, state: ShortcutState) {
+    if state != ShortcutState::Pressed {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let _ = app.emit("toggle-recording", ());
+}
+
 /// (Ré)enregistre le raccourci global. `enabled = false` = aucun raccourci actif.
 /// Le format attendu est celui de global-shortcut, ex. "Ctrl+Shift+Space".
+///
+/// Le nouveau raccourci est enregistré AVANT de libérer l'ancien : si le
+/// système le refuse (conflit, format invalide), l'ancien reste actif.
 #[tauri::command]
-pub async fn set_hotkey(app: AppHandle, enabled: bool, shortcut: String) -> Result<(), String> {
-    app.global_shortcut()
-        .unregister_all()
-        .map_err(|e| e.to_string())?;
-    if !enabled {
+pub async fn set_hotkey(
+    app: AppHandle,
+    state: State<'_, AppOptions>,
+    enabled: bool,
+    shortcut: String,
+) -> Result<(), String> {
+    let desired = if enabled {
+        let trimmed = shortcut.trim().to_string();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
+    } else {
+        None
+    };
+
+    let current = state
+        .hotkey
+        .lock()
+        .map_err(|_| "Verrou des options indisponible".to_string())?
+        .clone();
+    // Idempotent : l'interface réapplique les mêmes réglages à chaque démarrage.
+    if current == desired {
         return Ok(());
     }
-    app.global_shortcut()
-        .on_shortcut(shortcut.as_str(), |app, _shortcut, event| {
-            if event.state == ShortcutState::Pressed {
-                // Affiche la fenêtre pour le retour visuel, puis bascule l'enregistrement
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
-                let _ = app.emit("toggle-recording", ());
-            }
-        })
-        .map_err(|e| format!("Raccourci « {shortcut} » refusé : {e}"))?;
+
+    let global = app.global_shortcut();
+    if let Some(new_shortcut) = &desired {
+        global
+            .on_shortcut(new_shortcut.as_str(), |app, _shortcut, event| {
+                handle_toggle_shortcut(app, event.state);
+            })
+            .map_err(|e| format!("Raccourci « {new_shortcut} » refusé : {e}"))?;
+    }
+    if let Some(old_shortcut) = &current {
+        // Échec non bloquant : le nouveau raccourci est déjà actif.
+        let _ = global.unregister(old_shortcut.as_str());
+    }
+    *state
+        .hotkey
+        .lock()
+        .map_err(|_| "Verrou des options indisponible".to_string())? = desired;
     Ok(())
 }
 

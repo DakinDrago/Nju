@@ -2,18 +2,16 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "$lib/components/ui/card";
+  import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "$lib/components/ui/card";
   import { Button } from "$lib/components/ui/button";
-  import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
   import { Badge } from "$lib/components/ui/badge";
   import { Separator } from "$lib/components/ui/separator";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { Textarea } from "$lib/components/ui/textarea";
   import { AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "$lib/components/ui/alert-dialog";
-  import { Toaster } from "$lib/components/ui/sonner";
   import { toast } from "svelte-sonner";
-  import { History, Play, Pause, Edit2, Save, Trash2, Download, FileText, Music, Loader2, X, ChevronLeft, CheckCircle, Clock, Mic } from "lucide-svelte";
+  import { History, Play, Pause, Edit2, Save, Trash2, Download, FileText, Loader2, X, CheckCircle, Clock, Mic } from "@lucide/svelte";
   import { cn } from "$lib/utils";
   import { settings } from "$lib/settings.svelte";
 
@@ -59,6 +57,7 @@
   }
 
   async function selectItem(id: string) {
+    stopAudio();
     if (selectedId === id) {
       selectedId = null;
       detail = null;
@@ -87,12 +86,6 @@
     return `${m}:${s.toString().padStart(2, "0")}`;
   }
 
-  function getAudioUrl(audioFile: string): string {
-    // L'audio est servi depuis le dossier app_data/history/audio/
-    // En dev, on passe par invoke pour lire le fichier
-    return `asset://local/${audioFile}`;
-  }
-
   function mimeForFile(audioFile: string): string {
     const ext = audioFile.split(".").pop()?.toLowerCase() ?? "";
     switch (ext) {
@@ -107,11 +100,36 @@
     }
   }
 
+  let audioCurrent: string | null = null;
+
+  /** Arrête et libère la source (changement d'élément, démontage). */
+  function stopAudio() {
+    if (audioElement) {
+      audioElement.pause();
+      // `removeAttribute` + `load()` libère réellement le flux (sinon le
+      // navigateur tente de charger l'URL de la page comme média).
+      audioElement.removeAttribute("src");
+      audioElement.load();
+    }
+    audioCurrent = null;
+    audioPlaying = false;
+  }
+
   async function playAudio(audioFile: string) {
+    // Pause / reprise : on ne recharge pas le base64 du même fichier.
     if (audioPlaying) {
       audioElement?.pause();
       audioPlaying = false;
       return;
+    }
+    if (audioElement && audioCurrent === audioFile && audioElement.src) {
+      try {
+        await audioElement.play();
+        audioPlaying = true;
+        return;
+      } catch {
+        // Source invalide : on retombe sur un rechargement complet.
+      }
     }
     try {
       const base64 = await invoke<string>("read_audio_file", { audioFile });
@@ -120,9 +138,11 @@
         audioElement.onended = () => { audioPlaying = false; };
       }
       audioElement.src = `data:${mimeForFile(audioFile)};base64,${base64}`;
+      audioCurrent = audioFile;
       await audioElement.play();
       audioPlaying = true;
     } catch (e) {
+      audioPlaying = false;
       toast.error("Erreur lecture audio: " + String(e));
     }
   }
@@ -145,17 +165,15 @@
 
   async function deleteItem(id: string) {
     try {
-      console.log("DEBUG deleteItem: calling delete_transcription with id:", id);
       await invoke("delete_transcription", { id });
-      console.log("DEBUG deleteItem: invoke succeeded");
       history = history.filter(h => h.id !== id);
       if (selectedId === id) {
+        stopAudio();
         selectedId = null;
         detail = null;
       }
       toast.success("Supprimé");
     } catch (e) {
-      console.error("DEBUG deleteItem: error:", e);
       toast.error("Erreur: " + String(e));
     }
   }
@@ -183,17 +201,10 @@
   onMount(() => {
     loadHistory();
 
-    // Cleanup audio on unmount
-    return () => {
-      if (audioElement) {
-        audioElement.pause();
-        audioElement.src = "";
-      }
-    };
+    // Libère l'élément audio au démontage de la page.
+    return () => stopAudio();
   });
 </script>
-
-<Toaster />
 
 <div class="mx-auto max-w-4xl px-4 py-8 md:px-8 md:py-12">
   <div class="flex items-center justify-between gap-4 mb-8">
@@ -285,7 +296,12 @@
               </CardDescription>
             </div>
             <div class="flex items-center gap-2">
-              <Button variant="ghost" size="icon" onclick={() => playAudio(detail.audio_file)} disabled={audioPlaying}>
+              <Button
+                variant="ghost"
+                size="icon"
+                onclick={() => playAudio(detail!.audio_file)}
+                aria-label={audioPlaying ? "Mettre en pause" : "Écouter"}
+              >
                 {#if audioPlaying}
                   <Pause class="h-4 w-4" />
                 {:else}
@@ -293,10 +309,12 @@
                 {/if}
               </Button>
               <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="ghost" size="icon" class="text-destructive hover:text-destructive">
-                    <Trash2 class="h-4 w-4" />
-                  </Button>
+                <AlertDialogTrigger>
+                  {#snippet child({ props })}
+                    <Button {...props} variant="ghost" size="icon" class="text-destructive hover:text-destructive" aria-label="Supprimer">
+                      <Trash2 class="h-4 w-4" />
+                    </Button>
+                  {/snippet}
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
@@ -305,15 +323,13 @@
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Annuler</AlertDialogCancel>
-                    <Button
+                    <AlertDialogAction
                       variant="destructive"
                       size="sm"
-                      onclick={() => {
-                        deleteItem(detail.id);
-                      }}
+                      onclick={() => deleteItem(detail!.id)}
                     >
                       Supprimer
-                    </Button>
+                    </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
@@ -328,10 +344,10 @@
               <p class="text-xs text-muted-foreground">Fichier audio original</p>
               <p class="text-sm font-mono text-muted-foreground">{detail.audio_file}</p>
             </div>
-            <Button variant="outline" size="sm" onclick={() => playAudio(detail.audio_file)} disabled={audioPlaying}>
+            <Button variant="outline" size="sm" onclick={() => playAudio(detail!.audio_file)}>
               {#if audioPlaying}
                 <Pause class="mr-1 h-3 w-3" />
-                <span>Lecture...</span>
+                <span>Pause</span>
               {:else}
                 <Play class="mr-1 h-3 w-3" />
                 <span>Écouter</span>
@@ -367,7 +383,7 @@
               rows={6}
             />
             <div class="flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onclick={() => editedText = detail.original_text}>
+              <Button variant="ghost" size="sm" onclick={() => editedText = detail!.original_text}>
                 <X class="mr-1 h-3 w-3" />
                 Réinitialiser
               </Button>

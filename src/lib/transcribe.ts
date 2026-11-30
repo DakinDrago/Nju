@@ -1,6 +1,7 @@
 ﻿import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { engines, folderOf, toConfig } from "./engines.svelte";
+import { engines, folderOf, toConfig, type ActiveEngine } from "./engines.svelte";
+import { nfc } from "./text";
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -30,13 +31,8 @@ async function convertToWav16kHz(blob: Blob): Promise<{ wav: Blob; durationSec: 
   if (!audioBuffer || audioBuffer.duration <= 0 || audioBuffer.length <= 0) {
     throw new Error("Audio buffer invalide (durée: " + audioBuffer?.duration + ", longueur: " + audioBuffer?.length + ")");
   }
-  
-  console.log("Audio décodé:", { duration: audioBuffer.duration, sampleRate: audioBuffer.sampleRate, channels: audioBuffer.numberOfChannels, length: audioBuffer.length });
-  
+
   // 2. Rééchantillonne à 16kHz mono via OfflineAudioContext
-  const targetSamples = Math.ceil(audioBuffer.duration * 16000);
-  console.log("OfflineAudioContext target samples:", targetSamples);
-  
   let resampledBuffer;
   try {
     const offlineCtx = new OfflineAudioContext(1, Math.ceil(audioBuffer.duration * 16000), 16000);
@@ -46,7 +42,6 @@ async function convertToWav16kHz(blob: Blob): Promise<{ wav: Blob; durationSec: 
     bufferSource.start(0);
     
     resampledBuffer = await offlineCtx.startRendering();
-    console.log("OfflineAudioContext rendu:", { duration: resampledBuffer.duration, sampleRate: resampledBuffer.sampleRate, length: resampledBuffer.length });
   } catch (e) {
     throw new Error("Échec OfflineAudioContext: " + String(e));
   }
@@ -91,14 +86,12 @@ async function convertToWav16kHz(blob: Blob): Promise<{ wav: Blob; durationSec: 
   const riff = String.fromCharCode(valView.getUint8(0), valView.getUint8(1), valView.getUint8(2), valView.getUint8(3));
   const wave = String.fromCharCode(valView.getUint8(8), valView.getUint8(9), valView.getUint8(10), valView.getUint8(11));
   const fmt = String.fromCharCode(valView.getUint8(12), valView.getUint8(13), valView.getUint8(14), valView.getUint8(15));
-  console.log("WAV header validation:", { riff, wave, fmt, fileSize: valView.getUint32(4, true), audioFormat: valView.getUint16(20, true), channels: valView.getUint16(22, true), sampleRate: valView.getUint32(24, true), bitsPerSample: valView.getUint16(34, true), dataSize: valView.getUint32(40, true) });
-  
+
   if (riff !== "RIFF" || wave !== "WAVE" || fmt !== "fmt ") {
     throw new Error("WAV header invalide après génération");
   }
-  
+
   const wavBlob = new Blob([view], { type: "audio/wav" });
-  console.log("WAV généré:", { size: wavBlob.size, type: wavBlob.type });
   return { wav: wavBlob, durationSec: audioBuffer.duration };
 }
 
@@ -132,9 +125,7 @@ export async function transcribe(
 ): Promise<string> {
   const engine = engines.active;
   if (!engine) throw new Error("Aucun moteur sélectionné (écran Modèles)");
-  
-  console.log("Transcription - audioBlob:", { size: audioBlob.size, type: audioBlob.type });
-  
+
   // Convertit en WAV 16kHz mono pour l'API de transcription
   let wavBlob: Blob;
   let duration: number;

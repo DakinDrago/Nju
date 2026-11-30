@@ -3,15 +3,14 @@
   import { engines, dotClass, localKey, type EngineState, type ServerEngine } from "$lib/engines.svelte";
   import { settings } from "$lib/settings.svelte";
   import { Button } from "$lib/components/ui/button";
-  import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "$lib/components/ui/card";
+  import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "$lib/components/ui/card";
   import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
-  import { Badge, badgeVariants } from "$lib/components/ui/badge";
+  import { Badge } from "$lib/components/ui/badge";
   import { AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "$lib/components/ui/alert-dialog";
   import { Separator } from "$lib/components/ui/separator";
-  import { Switch } from "$lib/components/ui/switch";
-  import { Toaster } from "$lib/components/ui/sonner";
-  import { ChevronDown, Plus, RotateCcw, Edit, Trash2, WifiOff, Cpu, Zap, Loader2 } from "lucide-svelte";
+  import { toast } from "svelte-sonner";
+  import { ChevronDown, Plus, RotateCcw, Edit, WifiOff, Cpu, Zap, Loader2 } from "@lucide/svelte";
   import { cn } from "$lib/utils";
 
   const empty = { name: "", url: "http://", apiKey: "", model: "", language: "", insecure: false };
@@ -19,21 +18,14 @@
   let form = $state({ ...empty });
   let editingId = $state<string | null>(null);
   let showForm = $state(false);
-  let pendingDelete = $state<string | null>(null);
   let error = $state("");
 
   let importing = $state(false);
   let importMode = $state<"copy" | "link">("copy");
   let importError = $state("");
-  let pendingRemove = $state<string | null>(null);
 
-  // Toast state
-  let toastError = $state<string | null>(null);
-
-  function showToast(msg: string) {
-    toastError = msg;
-    setTimeout(() => { toastError = null; }, 5000);
-  }
+  // « Lier » (lien symbolique) n'est pas implémenté sous Windows.
+  const canLink = $derived(engines.caps.platform !== "windows");
 
   async function importModel() {
     importError = "";
@@ -45,26 +37,22 @@
     if (typeof dir !== "string") return;
     importing = true;
     try {
-      await engines.importModel(dir, importMode);
+      // Sur Windows, le mode « lien » n'est pas proposé : on force la copie.
+      await engines.importModel(dir, canLink ? importMode : "copy");
     } catch (e) {
       importError = String(e);
-      showToast("Erreur lors de l'import : " + String(e));
+      toast.error("Erreur lors de l'import : " + String(e));
     } finally {
       importing = false;
     }
   }
 
   async function removeLocal(folder: string) {
-    if (pendingRemove !== folder) {
-      pendingRemove = folder;
-      return;
-    }
-    pendingRemove = null;
     try {
       await engines.removeLocal(folder);
     } catch (e) {
       importError = String(e);
-      showToast("Erreur : " + String(e));
+      toast.error("Erreur : " + String(e));
     }
   }
 
@@ -106,15 +94,6 @@
     }
   }
 
-  function remove(id: string) {
-    if (pendingDelete === id) {
-      engines.remove(id);
-      pendingDelete = null;
-    } else {
-      pendingDelete = id;
-    }
-  }
-
   const statusLabels: Record<EngineState, string> = {
     unknown: "Non chargé",
     checking: "Chargement…",
@@ -122,14 +101,6 @@
     offline: "Hors ligne",
   };
 </script>
-
-<Toaster />
-
-{#if toastError}
-  <Toaster.Toast variant="destructive" onDismiss={() => toastError = null}>
-    {toastError}
-  </Toaster.Toast>
-{/if}
 
 <div class="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-12">
   <h1 class="text-2xl font-semibold tracking-tight">Modèles</h1>
@@ -163,17 +134,19 @@
         >
           Copier
         </Button>
-        <Button
-          variant={importMode === "link" ? "default" : "ghost"}
-          size="sm"
-          onclick={() => (importMode = "link")}
-        >
-          Lier
-        </Button>
+        {#if canLink}
+          <Button
+            variant={importMode === "link" ? "default" : "ghost"}
+            size="sm"
+            onclick={() => (importMode = "link")}
+          >
+            Lier
+          </Button>
+        {/if}
       </div>
     </div>
     <p class="mt-2 text-xs text-muted-foreground">
-      {importMode === "copy"
+      {importMode === "copy" || !canLink
         ? "Copier : le modèle est copié dans l'appli (plusieurs Go, patiente pendant l'import)."
         : "Lier : aucune copie, mais le dossier d'origine doit rester en place (disque monté)."}
     </p>
@@ -291,28 +264,26 @@
                   </Button>
                 {/if}
                 <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      class={cn("h-7 px-2.5", pendingRemove === m.id && "text-destructive")}
-                      onclick={() => removeLocal(m.id)}
-                      onblur={() => (pendingRemove = null)}
-                    >
-                      {pendingRemove === m.id ? "Confirmer ?" : "Retirer"}
-                    </Button>
+                  <AlertDialogTrigger>
+                    {#snippet child({ props })}
+                      <Button {...props} variant="ghost" size="sm" class="h-7 px-2.5">
+                        Retirer
+                      </Button>
+                    {/snippet}
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
                       <AlertDialogTitle>Retirer le modèle ?</AlertDialogTitle>
                       <AlertDialogDescription>
                         Cette action va supprimer le modèle <strong>{m.name}</strong> de l'application.
-                        {importMode === "link" && " Le dossier d'origine ne sera pas affecté."}
+                        {#if canLink}
+                          Si le modèle a été lié, le dossier d'origine n'est pas affecté ; sinon seule la copie interne est supprimée.
+                        {/if}
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>Annuler</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => { pendingRemove = m.id; removeLocal(m.id); }}>Retirer</AlertDialogAction>
+                      <AlertDialogAction onclick={() => removeLocal(m.id)}>Retirer</AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
@@ -359,27 +330,27 @@
         <form onsubmit={(e) => { e.preventDefault(); submit(); }}>
           <div class="space-y-4">
             <div class="space-y-1.5">
-              <Label htmlFor="name" class="text-xs text-muted-foreground">Nom</Label>
+              <Label for="name" class="text-xs text-muted-foreground">Nom</Label>
               <Input id="name" bind:value={form.name} placeholder="Mon serveur" class="mt-1" />
             </div>
 
             <div class="space-y-1.5">
-              <Label htmlFor="url" class="text-xs text-muted-foreground">URL</Label>
+              <Label for="url" class="text-xs text-muted-foreground">URL</Label>
               <Input id="url" type="url" bind:value={form.url} placeholder="http://127.0.0.1:8000" class="mt-1" />
             </div>
 
             <div class="space-y-1.5">
-              <Label htmlFor="apiKey" class="text-xs text-muted-foreground">Clé API (optionnelle)</Label>
+              <Label for="apiKey" class="text-xs text-muted-foreground">Clé API (optionnelle)</Label>
               <Input id="apiKey" type="password" bind:value={form.apiKey} autocomplete="off" class="mt-1" />
             </div>
 
             <div class="grid grid-cols-2 gap-4">
               <div class="space-y-1.5">
-                <Label htmlFor="model" class="text-xs text-muted-foreground">Modèle (optionnel)</Label>
+                <Label for="model" class="text-xs text-muted-foreground">Modèle (optionnel)</Label>
                 <Input id="model" bind:value={form.model} placeholder="default" class="mt-1" />
               </div>
               <div class="space-y-1.5">
-                <Label htmlFor="language" class="text-xs text-muted-foreground">Langue (optionnelle)</Label>
+                <Label for="language" class="text-xs text-muted-foreground">Langue (optionnelle)</Label>
                 <Input id="language" bind:value={form.language} placeholder="fmp" class="mt-1" />
               </div>
             </div>
@@ -459,16 +430,12 @@
               Modifier
             </Button>
             <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  class={cn("h-7 px-2.5", pendingDelete === s.id && "text-destructive")}
-                  onclick={() => remove(s.id)}
-                  onblur={() => (pendingDelete = null)}
-                >
-                  {pendingDelete === s.id ? "Confirmer ?" : "Supprimer"}
-                </Button>
+              <AlertDialogTrigger>
+                {#snippet child({ props })}
+                  <Button {...props} variant="ghost" size="sm" class="h-7 px-2.5">
+                    Supprimer
+                  </Button>
+                {/snippet}
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
@@ -479,7 +446,7 @@
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Annuler</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => { pendingDelete = s.id; remove(s.id); }}>Supprimer</AlertDialogAction>
+                  <AlertDialogAction onclick={() => engines.remove(s.id)}>Supprimer</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>

@@ -1,6 +1,8 @@
 <script lang="ts">
   import "../app.css";
   import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import { theme } from "$lib/theme.svelte";
   import { engines } from "$lib/engines.svelte";
@@ -11,9 +13,11 @@
   import { settings } from "$lib/settings.svelte";
   import { updater } from "$lib/updater.svelte";
   import { whatsNew } from "$lib/whats-new.svelte";
+  import { requestRecordingToggle } from "$lib/recording";
   import WhatsNewDialog from "$lib/components/WhatsNewDialog.svelte";
   import { toast } from "svelte-sonner";
-  import { Mic, Loader2, RefreshCw } from "lucide-svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { Mic, Loader2, RefreshCw } from "@lucide/svelte";
 
   let { children } = $props();
 
@@ -38,10 +42,26 @@
     // neuve d'une mise à jour (voir whats-new.svelte.ts).
     void whatsNew.init();
     theme.init();
-    engines.init();
-    microphone.loadDevices();
+    // Les réglages (timeouts serveur) sont chargés avant le premier test de
+    // connexion lancé par `engines.init()`.
+    void settings.init().then(() => engines.init());
+    void microphone.loadDevices();
     const stopMicWatch = microphone.startWatching();
-    void settings.init();
+
+    // Raccourci global : écouté ici (et non dans la page d'accueil) pour qu'il
+    // fonctionne depuis n'importe quelle page. La page d'accueil consomme la
+    // demande, y compris si elle se monte après la navigation.
+    let disposed = false;
+    let unlistenToggle: (() => void) | null = null;
+    listen("toggle-recording", () => {
+      if (page.url.pathname !== "/") void goto("/");
+      requestRecordingToggle();
+    })
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else unlistenToggle = unlisten;
+      })
+      .catch((e) => console.error("Écoute toggle-recording impossible:", e));
 
     // Production : neutralise les raccourcis de rechargement de la WebView.
     // (Windows a en plus un blocage natif WebView2 ; ceci couvre Linux/macOS.)
@@ -59,6 +79,8 @@
     }
 
     return () => {
+      disposed = true;
+      unlistenToggle?.();
       stopMicWatch();
       window.removeEventListener("keydown", blockReload, { capture: true });
     };
@@ -106,7 +128,7 @@
                     </span>
                   </span>
                 </SelectTrigger>
-                <SelectContent position="popper" side="bottom" sideOffset={4}>
+                <SelectContent side="bottom" sideOffset={4}>
                   {#if $micDevices.length === 0}
                     <SelectItem value="__none" disabled>
                       <div class="flex items-center gap-2 text-muted-foreground py-2">

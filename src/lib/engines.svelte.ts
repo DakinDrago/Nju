@@ -83,27 +83,35 @@ class EngineStore {
   }
 
   async init() {
+    // Distingue une installation neuve (aucune donnée `nju-engines`) d'un
+    // utilisateur qui a volontairement supprimé tous ses serveurs : dans ce
+    // second cas, on ne recrée pas de serveur par défaut.
+    let hasSaved = false;
     try {
-      const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
-      if (saved?.servers?.length) {
-        this.servers = saved.servers;
-        this.activeId = saved.activeId ?? saved.servers[0].id;
-      }
-      if (saved?.device && ["auto", "gpu", "cpu"].includes(saved.device)) {
-        this.device = saved.device;
-      } else if (saved?.device) {
-        // Valeur inconnue : repli sur Auto.
-        this.device = "auto";
-      }
-      if (typeof saved?.cpuThreads === "number" && Number.isFinite(saved.cpuThreads)) {
-        this.cpuThreads = Math.min(64, Math.max(0, Math.round(saved.cpuThreads)));
-      }
-      if (saved?.lastError && typeof saved.lastError === "object") {
-        this.lastError = saved.lastError;
+      const raw = localStorage.getItem(KEY);
+      const saved = raw ? JSON.parse(raw) : null;
+      if (saved && typeof saved === "object") {
+        hasSaved = true;
+        if (saved.servers?.length) {
+          this.servers = saved.servers;
+          this.activeId = saved.activeId ?? saved.servers[0].id;
+        }
+        if (saved.device && ["auto", "gpu", "cpu"].includes(saved.device)) {
+          this.device = saved.device;
+        } else if (saved.device) {
+          // Valeur inconnue : repli sur Auto.
+          this.device = "auto";
+        }
+        if (typeof saved.cpuThreads === "number" && Number.isFinite(saved.cpuThreads)) {
+          this.cpuThreads = Math.min(64, Math.max(0, Math.round(saved.cpuThreads)));
+        }
+        if (saved.lastError && typeof saved.lastError === "object") {
+          this.lastError = saved.lastError;
+        }
       }
     } catch {}
 
-    if (this.servers.length === 0) {
+    if (!hasSaved) {
       const id = newId();
       this.servers = [
         { id, name: "Serveur local", url: "http://127.0.0.1:8000", apiKey: "", model: "", language: "", insecure: false },
@@ -180,8 +188,12 @@ class EngineStore {
     delete this.status[id];
     if (this.activeId === id) {
       this.activeId = this.servers[0]?.id ?? (this.locals[0] ? localKey(this.locals[0].id) : null);
+      this.save();
+      // Le moteur actif vient de changer : on teste/charge le nouveau.
+      if (this.activeId) this.check(this.activeId);
+    } else {
+      this.save();
     }
-    this.save();
   }
 
   async setActive(id: string) {
@@ -261,7 +273,7 @@ class EngineStore {
     this.save();
     await this.refreshLocals();
     if (this.activeId === id) {
-      this.activeId = this.servers[0]?.id ?? null;
+      this.activeId = this.servers[0]?.id ?? (this.locals[0] ? localKey(this.locals[0].id) : null);
       this.save();
       if (this.activeId) this.check(this.activeId);
     }

@@ -6,7 +6,7 @@
   import { Label } from "$lib/components/ui/label";
   import { Switch } from "$lib/components/ui/switch";
   import { Separator } from "$lib/components/ui/separator";
-  import { Sun, Moon, Monitor, Keyboard, Mic, Database, SlidersHorizontal, RotateCcw, Save, RefreshCw, Download, Sparkles } from "lucide-svelte";
+  import { Sun, Moon, Monitor, Keyboard, Mic, Database, SlidersHorizontal, RotateCcw, Save, RefreshCw, Download, Sparkles } from "@lucide/svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { getVersion } from "@tauri-apps/api/app";
   import { toast } from "svelte-sonner";
@@ -52,7 +52,78 @@
 
   let savingHotkey = $state(false);
 
+  /**
+   * Les champs numériques et textuels sont édités dans un brouillon local puis
+   * validés au blur : sans cela, `settings.update()` applique `sanitize()` à
+   * chaque frappe et réécrit la valeur en cours de saisie (impossible de taper
+   * « 200 » ou « 0.3 »).
+   */
+  const numBounds = {
+    minRecordSec: { min: 0.1, max: 5, step: 0.1 },
+    maxFileMB: { min: 10, max: 2000, step: 10 },
+    chunkSecs: { min: 5, max: 120, step: 1 },
+    serverTestTimeout: { min: 1, max: 120, step: 1 },
+    serverTranscribeTimeout: { min: 10, max: 1800, step: 10 },
+    historyLimit: { min: 10, max: 1000, step: 10 },
+  } as const;
+
+  type NumField = keyof typeof numBounds;
+  type TextField = "hotkey" | "language" | "speaker";
+
+  let numDraft = $state<Record<NumField, string>>({
+    minRecordSec: String(settings.data.minRecordSec),
+    maxFileMB: String(settings.data.maxFileMB),
+    chunkSecs: String(settings.data.chunkSecs),
+    serverTestTimeout: String(settings.data.serverTestTimeout),
+    serverTranscribeTimeout: String(settings.data.serverTranscribeTimeout),
+    historyLimit: String(settings.data.historyLimit),
+  });
+
+  let textDraft = $state<Record<TextField, string>>({
+    hotkey: settings.data.hotkey,
+    language: settings.data.language,
+    speaker: settings.data.speaker,
+  });
+
+  // Reflète les valeurs réellement enregistrées (init, reset, clamp au commit).
+  $effect(() => {
+    numDraft.minRecordSec = String(settings.data.minRecordSec);
+    numDraft.maxFileMB = String(settings.data.maxFileMB);
+    numDraft.chunkSecs = String(settings.data.chunkSecs);
+    numDraft.serverTestTimeout = String(settings.data.serverTestTimeout);
+    numDraft.serverTranscribeTimeout = String(settings.data.serverTranscribeTimeout);
+    numDraft.historyLimit = String(settings.data.historyLimit);
+    textDraft.hotkey = settings.data.hotkey;
+    textDraft.language = settings.data.language;
+    textDraft.speaker = settings.data.speaker;
+  });
+
+  function commitNumber(field: NumField) {
+    const raw = String(numDraft[field] ?? "").trim().replace(",", ".");
+    const n = Number(raw);
+    if (raw === "" || !Number.isFinite(n)) {
+      numDraft[field] = String(settings.data[field]);
+      return;
+    }
+    // `settings.update` reborne déjà, mais on applique les mêmes bornes ici
+    // pour que le champ affiche immédiatement la valeur réellement retenue.
+    const { min, max } = numBounds[field];
+    settings.update({ [field]: Math.min(max, Math.max(min, n)) } as Partial<typeof settings.data>);
+  }
+
+  function commitText(field: TextField) {
+    const value = textDraft[field].trim();
+    if (!value) {
+      textDraft[field] = settings.data[field];
+      return;
+    }
+    settings.update({ [field]: value } as Partial<typeof settings.data>);
+  }
+
   async function applyHotkey() {
+    // L'utilisateur peut cliquer « Appliquer » sans quitter le champ (Entrée au
+    // clavier) : on valide d'abord le brouillon pour appliquer la valeur saisie.
+    commitText("hotkey");
     savingHotkey = true;
     try {
       await invoke("set_hotkey", { enabled: settings.data.hotkeyEnabled, shortcut: settings.data.hotkey });
@@ -112,8 +183,9 @@
         <div class="flex gap-2">
           <Input
             id="hotkey"
-            value={settings.data.hotkey}
-            oninput={(e) => settings.update({ hotkey: (e.target as HTMLInputElement).value })}
+            bind:value={textDraft.hotkey}
+            onblur={() => commitText("hotkey")}
+            onkeydown={(e) => e.key === "Enter" && applyHotkey()}
             placeholder="Ctrl+Shift+Space"
             class="font-mono"
           />
@@ -138,24 +210,22 @@
           <Label for="min-record" class="text-xs text-muted-foreground">Durée min d'enregistrement (s)</Label>
           <Input
             id="min-record"
-            type="number"
-            min="0.1"
-            max="5"
-            step="0.1"
-            value={settings.data.minRecordSec}
-            oninput={(e) => settings.update({ minRecordSec: Number((e.target as HTMLInputElement).value) })}
+            type="text"
+            inputmode="decimal"
+            bind:value={numDraft.minRecordSec}
+            onblur={() => commitNumber("minRecordSec")}
+            onkeydown={(e) => e.key === "Enter" && commitNumber("minRecordSec")}
           />
         </div>
         <div class="space-y-1.5">
           <Label for="max-file" class="text-xs text-muted-foreground">Taille max fichier déposé (Mo)</Label>
           <Input
             id="max-file"
-            type="number"
-            min="10"
-            max="2000"
-            step="10"
-            value={settings.data.maxFileMB}
-            oninput={(e) => settings.update({ maxFileMB: Number((e.target as HTMLInputElement).value) })}
+            type="text"
+            inputmode="numeric"
+            bind:value={numDraft.maxFileMB}
+            onblur={() => commitNumber("maxFileMB")}
+            onkeydown={(e) => e.key === "Enter" && commitNumber("maxFileMB")}
           />
         </div>
       </div>
@@ -163,12 +233,11 @@
         <Label for="chunk-secs" class="text-xs text-muted-foreground">Découpage des longs audios : durée max par morceau (s)</Label>
         <Input
           id="chunk-secs"
-          type="number"
-          min="5"
-          max="120"
-          step="1"
-          value={settings.data.chunkSecs}
-          oninput={(e) => settings.update({ chunkSecs: Number((e.target as HTMLInputElement).value) })}
+          type="text"
+          inputmode="numeric"
+          bind:value={numDraft.chunkSecs}
+          onblur={() => commitNumber("chunkSecs")}
+          onkeydown={(e) => e.key === "Enter" && commitNumber("chunkSecs")}
         />
       </div>
       <div class="grid grid-cols-2 gap-4">
@@ -176,24 +245,22 @@
           <Label for="timeout-test" class="text-xs text-muted-foreground">Timeout test serveur (s)</Label>
           <Input
             id="timeout-test"
-            type="number"
-            min="1"
-            max="120"
-            step="1"
-            value={settings.data.serverTestTimeout}
-            oninput={(e) => settings.update({ serverTestTimeout: Number((e.target as HTMLInputElement).value) })}
+            type="text"
+            inputmode="numeric"
+            bind:value={numDraft.serverTestTimeout}
+            onblur={() => commitNumber("serverTestTimeout")}
+            onkeydown={(e) => e.key === "Enter" && commitNumber("serverTestTimeout")}
           />
         </div>
         <div class="space-y-1.5">
           <Label for="timeout-transcribe" class="text-xs text-muted-foreground">Timeout transcription serveur (s)</Label>
           <Input
             id="timeout-transcribe"
-            type="number"
-            min="10"
-            max="1800"
-            step="10"
-            value={settings.data.serverTranscribeTimeout}
-            oninput={(e) => settings.update({ serverTranscribeTimeout: Number((e.target as HTMLInputElement).value) })}
+            type="text"
+            inputmode="numeric"
+            bind:value={numDraft.serverTranscribeTimeout}
+            onblur={() => commitNumber("serverTranscribeTimeout")}
+            onkeydown={(e) => e.key === "Enter" && commitNumber("serverTranscribeTimeout")}
           />
         </div>
       </div>
@@ -211,8 +278,8 @@
           <Label for="language" class="text-xs text-muted-foreground">Langue (ISO 639-3)</Label>
           <Input
             id="language"
-            value={settings.data.language}
-            oninput={(e) => settings.update({ language: (e.target as HTMLInputElement).value })}
+            bind:value={textDraft.language}
+            onblur={() => commitText("language")}
             placeholder="fmp"
             class="font-mono"
           />
@@ -221,8 +288,8 @@
           <Label for="speaker" class="text-xs text-muted-foreground">Locuteur</Label>
           <Input
             id="speaker"
-            value={settings.data.speaker}
-            oninput={(e) => settings.update({ speaker: (e.target as HTMLInputElement).value })}
+            bind:value={textDraft.speaker}
+            onblur={() => commitText("speaker")}
             placeholder="speaker_001"
             class="font-mono"
           />
@@ -240,12 +307,11 @@
         <Label for="history-limit" class="text-xs text-muted-foreground">Entrées chargées dans l'historique</Label>
         <Input
           id="history-limit"
-          type="number"
-          min="10"
-          max="1000"
-          step="10"
-          value={settings.data.historyLimit}
-          oninput={(e) => settings.update({ historyLimit: Number((e.target as HTMLInputElement).value) })}
+          type="text"
+          inputmode="numeric"
+          bind:value={numDraft.historyLimit}
+          onblur={() => commitNumber("historyLimit")}
+          onkeydown={(e) => e.key === "Enter" && commitNumber("historyLimit")}
         />
       </div>
     </CardContent>

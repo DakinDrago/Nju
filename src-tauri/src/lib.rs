@@ -1,6 +1,6 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-use tauri::{Emitter, Manager};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri::Manager;
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 mod ctc;
 mod fsops;
 mod history;
@@ -8,9 +8,11 @@ mod local;
 mod options;
 mod server;
 
-/// Raccourci global (phase 1) : Ctrl+Maj+Espace = démarrer/arrêter la transcription.
-/// Affiché dans l'interface (page Paramètres) ; presse-papiers pour coller ensuite.
-const TOGGLE_SHORTCUT: &str = "Ctrl+Shift+Space";
+/// Raccourci global par défaut : Ctrl+Maj+Espace = démarrer/arrêter la
+/// transcription. Affiché dans l'interface (page Paramètres) ; presse-papiers
+/// pour coller ensuite. Défini dans `options` pour rester aligné sur le défaut
+/// des réglages de l'interface.
+use options::DEFAULT_HOTKEY as TOGGLE_SHORTCUT;
 
 /// Windows : précharge la `DirectML.dll` embarquée (1.15.4).
 ///
@@ -168,18 +170,17 @@ pub fn run() {
 
             // Raccourci global par défaut (l'interface applique ensuite les réglages
             // sauvegardés via `set_hotkey`). Échec non bloquant (Wayland, conflit...).
-            if let Err(e) =
-                app.global_shortcut()
-                    .on_shortcut(TOGGLE_SHORTCUT, |app, _shortcut, event| {
-                        if event.state == ShortcutState::Pressed {
-                            if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
-                            let _ = app.emit("toggle-recording", ());
-                        }
-                    })
+            if let Err(e) = app
+                .global_shortcut()
+                .on_shortcut(TOGGLE_SHORTCUT, |app, _shortcut, event| {
+                    options::handle_toggle_shortcut(app, event.state)
+                })
             {
+                // L'état doit refléter la réalité : sinon `set_hotkey` croirait le
+                // raccourci par défaut déjà actif et ne retenterait jamais.
+                if let Ok(mut current) = app.state::<options::AppOptions>().hotkey.lock() {
+                    *current = None;
+                }
                 eprintln!("Raccourci global '{TOGGLE_SHORTCUT}' non enregistré : {e}");
             }
 
