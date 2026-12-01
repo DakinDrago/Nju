@@ -7,11 +7,11 @@ export type Settings = {
   maxFileMB: number;
   /** Durée min d'un enregistrement micro (s) */
   minRecordSec: number;
-  /** Export MMS : uniquement les transcriptions corrigées */
+  /** Export : uniquement les transcriptions corrigées */
   correctedOnly: boolean;
-  /** Langue ISO 639-3 pour l'export MMS */
+  /** Langue ISO 639-3 pour l'export du dataset */
   language: string;
-  /** Locuteur pour l'export MMS */
+  /** Locuteur pour l'export du dataset */
   speaker: string;
   /** Découpage des longs audios : durée max par morceau (s) */
   chunkSecs: number;
@@ -27,6 +27,13 @@ export type Settings = {
   hotkeyEnabled: boolean;
   /** Raccourci global (ex. "Ctrl+Shift+Space") */
   hotkey: string;
+  /**
+   * Mode développeur (Labo) : débloque la page /labo et le thème « Night Lab ».
+   * Défaut : false. Le Labo reste utilisable si le thème est désactivé plus tard.
+   */
+  devMode: boolean;
+  /** Palette « Night Lab » appliquée tant que le mode développeur est actif */
+  laboAmbiance: boolean;
 };
 
 const KEY = "nju-settings";
@@ -45,6 +52,8 @@ const defaults: Settings = {
   runInBackground: true,
   hotkeyEnabled: true,
   hotkey: "Ctrl+Shift+Space",
+  devMode: false,
+  laboAmbiance: true,
 };
 
 function sanitizeNumber(v: unknown, fallback: number, min: number, max: number): number {
@@ -79,11 +88,16 @@ function sanitize(saved: Partial<Settings>): Settings {
       typeof saved.hotkey === "string" && saved.hotkey.trim()
         ? saved.hotkey.trim().slice(0, 64)
         : defaults.hotkey,
+    devMode: typeof saved.devMode === "boolean" ? saved.devMode : defaults.devMode,
+    laboAmbiance:
+      typeof saved.laboAmbiance === "boolean" ? saved.laboAmbiance : defaults.laboAmbiance,
   };
 }
 
 class SettingsStore {
   data = $state<Settings>({ ...defaults });
+  /** false tant que localStorage n'a pas été lu (évite un flash de thème/route). */
+  ready = $state(false);
 
   /** Charge depuis localStorage puis applique les réglages côté natif (hotkey, tray). */
   async init() {
@@ -92,6 +106,8 @@ class SettingsStore {
       if (raw) this.data = sanitize({ ...defaults, ...JSON.parse(raw) });
     } catch {
       this.data = { ...defaults };
+    } finally {
+      this.ready = true;
     }
     await this.applyNative();
   }

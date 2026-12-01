@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn noms_valides_et_invalides() {
-        assert!(valid_name("mms-fmp"));
+        assert!(valid_name("modele-test"));
         assert!(!valid_name(""));
         assert!(!valid_name(".cache"));
         assert!(!valid_name("a/b"));
@@ -110,19 +110,19 @@ mod tests {
     #[test]
     fn copie_tous_les_fichiers_sans_laisser_de_dossier_temporaire() {
         let t = tmpdir("copy");
-        let (src, root) = (t.join("source/mms-fmp"), t.join("models"));
+        let (src, root) = (t.join("source/modele-test"), t.join("models"));
         fake_model(&src);
         fs::create_dir_all(&root).unwrap();
-        let dst = root.join("mms-fmp");
+        let dst = root.join("modele-test");
 
-        copy_model(&src, &root, "mms-fmp", &dst).unwrap();
+        copy_model(&src, &root, "modele-test", &dst).unwrap();
 
         assert!(has_model_files(&dst));
         assert_eq!(
             fs::metadata(dst.join("model.onnx.data")).unwrap().len(),
             10_000
         );
-        assert!(!root.join(".mms-fmp.partial").exists());
+        assert!(!root.join(".modele-test.partial").exists());
         assert!(src.exists(), "la source doit rester intacte");
         let _ = fs::remove_dir_all(&t);
     }
@@ -143,10 +143,10 @@ mod tests {
     #[test]
     fn lien_puis_suppression_ne_touche_pas_la_source() {
         let t = tmpdir("link");
-        let (src, root) = (t.join("source/mms-fmp"), t.join("models"));
+        let (src, root) = (t.join("source/modele-test"), t.join("models"));
         fake_model(&src);
         fs::create_dir_all(&root).unwrap();
-        let dst = root.join("mms-fmp");
+        let dst = root.join("modele-test");
 
         link_dir(&src, &dst).unwrap();
         assert!(

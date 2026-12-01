@@ -1,6 +1,6 @@
 [package]
 name = "to-nju"
-version = "0.2.2"
+version = "0.3.0"
 description = "A speech-to-text app for fe'efe'e"
 authors = ["DakinDrago"]
 edition = "2024"
@@ -41,6 +41,14 @@ tauri-plugin-clipboard-manager = "2"
 tauri-plugin-single-instance = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
+# Normalisation Unicode (NFC) des transcriptions, côté Rust.
+unicode-normalization = "0.1"
+# Mode Labo : lots dans une base SQLite dédiée (SQLite compilé avec le binaire).
+# `collation` : tri naturel des fichiers (voir `batch::natural_cmp`).
+rusqlite = { version = "0.37", features = ["bundled", "collation"] }
+# Décodage audio natif des lots (WAV, MP3, FLAC, OGG/Vorbis, MP4/AAC, AIFF) :
+# évite de charger tout le fichier dans la WebView et de le décoder en mémoire JS.
+symphonia = { version = "0.5.4", default-features = false, features = ["aac", "aiff", "isomp4", "mp3", "flac", "ogg", "vorbis", "wav", "pcm"] }
 tauri-plugin-process = "2"
 
 # Chaque OS embarque son EP natif : DirectML (Windows),

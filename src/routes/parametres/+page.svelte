@@ -1,17 +1,32 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
   import { Button } from "$lib/components/ui/button";
   import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "$lib/components/ui/card";
   import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
   import { Switch } from "$lib/components/ui/switch";
   import { Separator } from "$lib/components/ui/separator";
-  import { Sun, Moon, Monitor, Keyboard, Mic, Database, SlidersHorizontal, RotateCcw, Save, RefreshCw, Download, Sparkles } from "@lucide/svelte";
+  import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+  } from "$lib/components/ui/alert-dialog";
+  import { Sun, Moon, Monitor, Keyboard, Mic, Database, SlidersHorizontal, RotateCcw, Save, RefreshCw, Download, Sparkles, ChevronRight, FlaskConical, Wrench, Trash2 } from "@lucide/svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { getVersion } from "@tauri-apps/api/app";
   import { toast } from "svelte-sonner";
   import { theme, type Theme } from "$lib/theme.svelte";
+  import { PALETTES } from "$lib/themes";
   import { settings } from "$lib/settings.svelte";
+  import { batch } from "$lib/batch.svelte";
+  import { labo } from "$lib/labo.svelte";
   import { updater } from "$lib/updater.svelte";
   import { whatsNew } from "$lib/whats-new.svelte";
   import pkg from "../../../package.json";
@@ -43,6 +58,9 @@
     await updater.downloadAndInstall();
     if (updater.status === "error") toast.error("Échec de l'installation : " + (updater.error ?? ""));
   }
+
+  /** Section « Avancé » repliée par défaut : rien ne change pour un utilisateur normal. */
+  let advancedOpen = $state(false);
 
   const options: { value: Theme; label: string; icon: typeof Sun }[] = [
     { value: "light", label: "Clair", icon: Sun },
@@ -269,7 +287,7 @@
 
   <Card>
     <CardHeader>
-      <CardTitle class="flex items-center gap-2"><Database class="h-4 w-4" /> Données & export MMS</CardTitle>
+      <CardTitle class="flex items-center gap-2"><Database class="h-4 w-4" /> Données & export</CardTitle>
       <CardDescription class="text-xs">Historique et dataset d'entraînement</CardDescription>
     </CardHeader>
     <CardContent class="space-y-4">
@@ -338,6 +356,40 @@
             </Button>
           {/each}
         </div>
+        <div class="mt-4">
+          <Label class="text-xs text-muted-foreground">Couleur</Label>
+          <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Couleur du thème">
+            {#each PALETTES as palette}
+              <button
+                type="button"
+                class="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors {theme.palette === palette.id
+                  ? 'border-primary/60 bg-primary/10 text-foreground'
+                  : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'}"
+                aria-pressed={theme.palette === palette.id}
+                onclick={() => theme.setPalette(palette.id)}
+              >
+                <span class="size-3.5 rounded-full" style="background: {palette.swatch}"></span>
+                {palette.label}
+              </button>
+            {/each}
+          </div>
+        </div>
+        {#if settings.data.devMode}
+          <div class="mt-3 flex items-center justify-between gap-4 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2">
+            <div>
+              <Label for="labo-ambiance" class="text-sm">Ambiance Night Lab</Label>
+              <p class="text-xs text-muted-foreground">
+                Palette nocturne et transition d'iris pendant le mode Labo. Désactive-la pour
+                garder ton thème ci-dessus.
+              </p>
+            </div>
+            <Switch
+              id="labo-ambiance"
+              checked={settings.data.laboAmbiance}
+              onCheckedChange={(v) => settings.update({ laboAmbiance: v })}
+            />
+          </div>
+        {/if}
       </div>
       <div class="flex items-center justify-between gap-4">
         <div>
@@ -362,6 +414,116 @@
         />
       </div>
     </CardContent>
+  </Card>
+
+  <Card>
+    <CardHeader>
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <CardTitle class="flex items-center gap-2"><Wrench class="h-4 w-4" /> Avancé</CardTitle>
+          <CardDescription class="text-xs">Options de développement</CardDescription>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          class="h-7 w-7"
+          onclick={() => (advancedOpen = !advancedOpen)}
+          aria-expanded={advancedOpen}
+          aria-controls="advanced-settings"
+          aria-label="Afficher les options avancées"
+        >
+          <ChevronRight class="h-4 w-4 transition-transform {advancedOpen ? 'rotate-90' : ''}" />
+        </Button>
+      </div>
+    </CardHeader>
+    {#if advancedOpen}
+      <CardContent id="advanced-settings" class="space-y-4">
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <Label for="dev-mode" class="text-sm">Mode développeur</Label>
+            <p class="text-xs text-muted-foreground">
+              Débloque le Labo (transcription de dossiers entiers) dans le menu latéral
+            </p>
+            {#if batch.running}
+              <p class="mt-1 text-xs text-danger">
+                Un lot est en cours : arrête-le depuis le Labo avant de changer de mode.
+              </p>
+            {/if}
+          </div>
+          <Switch
+            id="dev-mode"
+            checked={settings.data.devMode}
+            disabled={batch.running}
+            onCheckedChange={(v) => {
+              // L'iris de transition s'ouvre depuis l'interrupteur lui-même.
+              const rect = document.getElementById("dev-mode")?.getBoundingClientRect();
+              if (rect) labo.setOrigin(rect.left + rect.width / 2, rect.top + rect.height / 2);
+              void settings.update({ devMode: v });
+            }}
+          />
+        </div>
+        {#if settings.data.devMode}
+          <div class="flex items-center justify-between gap-4">
+            <p class="text-xs text-muted-foreground">
+              Le Labo garde ses lots dans une base séparée : rien n'entre dans l'historique.
+            </p>
+            <Button variant="outline" size="sm" onclick={() => goto("/labo")}>
+              <FlaskConical class="mr-1 h-3 w-3" /> Ouvrir le Labo
+            </Button>
+          </div>
+        {/if}
+        <div class="flex items-center justify-between gap-4 border-t border-border pt-3">
+          <div>
+            <p class="text-sm">Données du Labo</p>
+            <p class="text-xs text-muted-foreground">
+              Supprime tous les lots, transcriptions et corrections enregistrés par le Labo
+            </p>
+          </div>
+          <AlertDialog>
+            <AlertDialogTrigger>
+              <Button
+                variant="outline"
+                size="sm"
+                class="text-danger"
+                disabled={batch.running}
+                title={batch.running ? "Un lot est en cours" : undefined}
+              >
+                <Trash2 class="mr-1 h-3 w-3" /> Supprimer
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Supprimer les données du Labo ?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Tous les lots et leurs transcriptions sont effacés de la base du Labo. Les
+                  fichiers audio d'origine ne sont jamais touchés.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Annuler</AlertDialogCancel>
+                <AlertDialogAction
+                  onclick={async () => {
+                    try {
+                      await batch.deleteAll();
+                      toast.success("Données du Labo supprimées");
+                    } catch (e) {
+                      toast.error("Suppression impossible : " + String(e));
+                    }
+                  }}
+                >
+                  Supprimer
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+
+        <p class="text-[11px] text-muted-foreground">
+          Ces options restent enregistrées localement et n'ont aucun effet tant que le mode
+          développeur est désactivé.
+        </p>
+      </CardContent>
+    {/if}
   </Card>
 
   <Card>

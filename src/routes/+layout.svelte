@@ -14,6 +14,10 @@
   import { updater } from "$lib/updater.svelte";
   import { whatsNew } from "$lib/whats-new.svelte";
   import { requestRecordingToggle } from "$lib/recording";
+  import { labo } from "$lib/labo.svelte";
+  import { restoreWindowGeometry, trackWindowGeometry } from "$lib/window-state";
+  import LaboBadge from "$lib/components/LaboBadge.svelte";
+  import LaboTransition from "$lib/components/LaboTransition.svelte";
   import WhatsNewDialog from "$lib/components/WhatsNewDialog.svelte";
   import { toast } from "svelte-sonner";
   import { listen } from "@tauri-apps/api/event";
@@ -37,14 +41,34 @@
     });
   });
 
+  // Le mode développeur pilote l'ambiance Night Lab (rideau d'entrée/sortie) ;
+  // le réglage « Ambiance Night Lab » peut la couper en gardant le mode dev.
+  $effect(() => {
+    if (!settings.ready) return;
+    labo.sync(settings.data.devMode);
+  });
+  $effect(() => {
+    if (!settings.ready) return;
+    if (settings.data.laboAmbiance !== labo.ambiance) labo.syncAmbiance();
+  });
+
   onMount(() => {
+    // Géométrie de la fenêtre : restaurée avant le premier rendu utile, puis
+    // mémorisée à chaque déplacement (le Labo a besoin de place).
+    void restoreWindowGeometry();
+    let stopGeometry: (() => void) | null = null;
+    void trackWindowGeometry().then((stop) => (stopGeometry = stop));
     // En premier : l'absence de données `nju-*` distingue une installation
     // neuve d'une mise à jour (voir whats-new.svelte.ts).
     void whatsNew.init();
     theme.init();
     // Les réglages (timeouts serveur) sont chargés avant le premier test de
     // connexion lancé par `engines.init()`.
-    void settings.init().then(() => engines.init());
+    void settings.init().then(() => {
+      // L'habillage Night Lab lit les réglages : il démarre après eux.
+      labo.init();
+      engines.init();
+    });
     void microphone.loadDevices();
     const stopMicWatch = microphone.startWatching();
 
@@ -82,6 +106,7 @@
       disposed = true;
       unlistenToggle?.();
       stopMicWatch();
+      stopGeometry?.();
       window.removeEventListener("keydown", blockReload, { capture: true });
     };
   });
@@ -89,13 +114,16 @@
 
 <Toaster />
 <WhatsNewDialog />
+<LaboTransition />
+<p class="sr-only" aria-live="polite">{labo.engaged ? "Mode Labo activé" : "Mode normal"}</p>
 
 <div class="flex h-screen overflow-hidden">
   <Sidebar />
   <main class="flex min-h-0 flex-1 flex-col overflow-hidden">
     <header class="flex items-center justify-between px-4 py-3 border-b border-border bg-background/95 backdrop-blur-sm sticky top-0 z-10">
-      <div class="flex items-center gap-4">
+      <div class="flex items-center gap-3">
         <h1 class="text-lg font-semibold tracking-tight">Njū'</h1>
+        <LaboBadge />
       </div>
       <div class="flex items-center gap-3">
         <div class="flex items-center gap-1">

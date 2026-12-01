@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
-// @ts-expect-error type error without @types/node package
+// Types Node fournis par @types/bun (dépendance de développement).
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 

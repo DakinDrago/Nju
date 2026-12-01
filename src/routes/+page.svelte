@@ -19,6 +19,7 @@
   import { toast } from "svelte-sonner";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import { toggleRequests, consumeRecordingToggle } from "$lib/recording";
+  import { nfc } from "$lib/text";
 
   const engineState = $derived(
     engines.active ? (engines.status[engines.active.id]?.state ?? "unknown") : "unknown",
@@ -242,7 +243,7 @@
         // Copie auto (réglable dans Paramètres) pour coller ensuite dans l'appli active (Ctrl+V).
         if (settings.data.copyAuto) {
           try {
-            await writeText(result);
+            await writeText(nfc(result));
             toast.success("Transcription copiée — colle avec Ctrl+V");
           } catch (e) {
             console.warn("Copie presse-papiers impossible:", e);
@@ -289,7 +290,7 @@
     try {
       // Même API que la copie automatique : `navigator.clipboard` n'est pas
       // garanti dans toutes les WebView (contexte non sécurisé sous Linux).
-      await writeText(result);
+      await writeText(nfc(result));
       copied = true;
       toast.success("Copié dans le presse-papiers");
       setTimeout(() => (copied = false), 2000);
@@ -348,6 +349,8 @@
     progress = null;
     try {
       result = await transcribe(file, {
+        // L'extension réelle guide le décodage natif (le type MIME est parfois vide).
+        extension: file.name.split(".").pop()?.toLowerCase(),
         chunkSecs: settings.data.chunkSecs,
         timeoutSecs: settings.data.serverTranscribeTimeout,
         onProgress: (done, total) => {

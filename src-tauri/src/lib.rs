@@ -1,11 +1,15 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 use tauri::Manager;
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
+mod audio_import;
+mod batch;
 mod ctc;
+mod dataset;
 mod fsops;
 mod history;
 mod local;
 mod options;
+mod paths;
 mod server;
 
 /// Raccourci global par défaut : Ctrl+Maj+Espace = démarrer/arrêter la
@@ -31,16 +35,16 @@ fn preload_directml(app: &tauri::AppHandle) {
 
     let mut candidates: Vec<PathBuf> = Vec::new();
     // 1. À côté de la lib ORT effectivement chargée (paquet ou dev).
-    if let Ok(ort_path) = std::env::var("ORT_DYLIB_PATH") {
-        if let Some(dir) = std::path::Path::new(&ort_path).parent() {
-            candidates.push(dir.join("DirectML.dll"));
-        }
+    if let Ok(ort_path) = std::env::var("ORT_DYLIB_PATH")
+        && let Some(dir) = std::path::Path::new(&ort_path).parent()
+    {
+        candidates.push(dir.join("DirectML.dll"));
     }
     // 2. À côté de l'exécutable (dev / binaire direct, stagé par build.rs).
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            candidates.push(dir.join("DirectML.dll"));
-        }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.join("DirectML.dll"));
     }
     // 3. Ressource embarquée (paquet Tauri).
     if let Ok(res_dir) = app.path().resource_dir() {
@@ -54,10 +58,10 @@ fn preload_directml(app: &tauri::AppHandle) {
         return;
     };
     match ort::util::preload_dylib(&path) {
-        Ok(()) => eprintln!("DirectML préchargée : {}", path.display()),
+        Ok(()) => eprintln!("DirectML préchargée : {}", paths::display(&path)),
         Err(e) => eprintln!(
             "DirectML.dll non préchargée ({}) : {e} — repli sur la DLL système",
-            path.display()
+            paths::display(&path)
         ),
     }
 }
@@ -137,6 +141,11 @@ pub fn run() {
             let history_state = history::init_history(app.handle())?;
             app.manage(history_state);
 
+            // Mode Labo : base SQLite dédiée, ouverte paresseusement au premier
+            // appel `batch_*` (aucun coût au démarrage en mode normal).
+            let batch_state = batch::BatchState::new(app.handle())?;
+            app.manage(std::sync::Arc::new(batch_state));
+
             // Pointe ONNX Runtime vers la lib embarquée dans les paquets
             // (AppImage/deb/dmg/msi via bundle.resources). En dev, la lib est
             // à côté de l'exécutable (voir build.rs) et ort la trouve seul :
@@ -145,20 +154,19 @@ pub fn run() {
             if std::env::var("ORT_DYLIB_PATH")
                 .unwrap_or_default()
                 .is_empty()
+                && let Ok(res_dir) = app.path().resource_dir()
             {
-                if let Ok(res_dir) = app.path().resource_dir() {
-                    let name = if cfg!(target_os = "windows") {
-                        "onnxruntime.dll"
-                    } else if cfg!(target_os = "macos") {
-                        "libonnxruntime.dylib"
-                    } else {
-                        "libonnxruntime.so"
-                    };
-                    let candidate = res_dir.join("ort-dylibs").join(name);
-                    if candidate.exists() {
-                        // Sûr ici : setup() tourne avant tout thread utilisant l'env.
-                        unsafe { std::env::set_var("ORT_DYLIB_PATH", &candidate) };
-                    }
+                let name = if cfg!(target_os = "windows") {
+                    "onnxruntime.dll"
+                } else if cfg!(target_os = "macos") {
+                    "libonnxruntime.dylib"
+                } else {
+                    "libonnxruntime.so"
+                };
+                let candidate = res_dir.join("ort-dylibs").join(name);
+                if candidate.exists() {
+                    // Sûr ici : setup() tourne avant tout thread utilisant l'env.
+                    unsafe { std::env::set_var("ORT_DYLIB_PATH", &candidate) };
                 }
             }
 
@@ -263,8 +271,26 @@ pub fn run() {
             history::get_transcription,
             history::update_transcription,
             history::delete_transcription,
-            history::export_mms_tsv,
+            history::export_dataset_tsv,
             history::read_audio_file,
+            batch::batch_list_jobs,
+            batch::batch_create_job,
+            batch::batch_rescan_job,
+            batch::batch_get_job,
+            batch::batch_list_items,
+            batch::batch_next_pending,
+            batch::batch_release_claims,
+            batch::batch_set_result,
+            batch::batch_set_correction,
+            batch::batch_bulk_update,
+            batch::batch_bulk_delete,
+            batch::batch_clear_results,
+            batch::batch_delete_job,
+            batch::batch_delete_all,
+            batch::batch_read_item_audio,
+            batch::batch_read_item_wav16k,
+            batch::batch_transcribe_local,
+            batch::batch_export,
             options::set_hotkey,
             options::set_run_in_background,
             options::get_capabilities

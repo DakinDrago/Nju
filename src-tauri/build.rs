@@ -23,15 +23,16 @@ fn main() {
 ///   officiel MS ne contient PAS l'EP WebGPU, on relinke donc un .so partagé
 ///   depuis le `libonnxruntime.a` statique de l'overlay (EP compilé dedans) ;
 /// - macOS : tgz MS officiel (EP natif déjà inclus, vérifié dans la dylib).
+///
 /// Chaque OS embarque son EP natif.
-fn ort_dists() -> Option<
-    Vec<(
-        &'static str,
-        &'static str,
-        &'static str,
-        Option<&'static str>,
-    )>,
-> {
+type OrtDist = (
+    &'static str,         // URL de l'archive
+    &'static str,         // sha256 attendu
+    &'static str,         // format (nupkg, tgz…)
+    Option<&'static str>, // sous-dossier à extraire
+);
+
+fn ort_dists() -> Option<Vec<OrtDist>> {
     let target = env::var("TARGET").unwrap_or_default();
     match target.as_str() {
         // Windows x64 : ONNX Runtime DirectML (EP natif + providers_shared) et
@@ -526,10 +527,10 @@ fn extract_tar<R: Read>(
             continue;
         }
         if entry.header().entry_type().is_symlink() {
-            if let Ok(Some(target)) = entry.link_name() {
-                if let Some(t) = target.to_str() {
-                    links.push((name, t.to_string()));
-                }
+            if let Ok(Some(target)) = entry.link_name()
+                && let Some(t) = target.to_str()
+            {
+                links.push((name, t.to_string()));
             }
             continue;
         }

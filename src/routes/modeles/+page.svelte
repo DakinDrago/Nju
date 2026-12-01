@@ -297,7 +297,7 @@
             <p class="text-sm text-muted-foreground">Aucun modèle local installé.</p>
             <p class="mt-2 text-sm text-muted-foreground">
               Exporte-en un avec <code class="bg-secondary text-secondary-foreground px-1 rounded">export_onnx.py</code>, puis clique sur « Importer un modèle » et choisis le dossier
-              <code class="bg-secondary text-secondary-foreground px-1 rounded">export/mms-fmp</code>.
+              <code class="bg-secondary text-secondary-foreground px-1 rounded">export/mon-modele</code>.
             </p>
             <p class="mt-2 break-all text-xs text-muted-foreground">Dossier des modèles : {engines.modelsDir || "…"}</p>
           </CardContent>

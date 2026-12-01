@@ -1,4 +1,4 @@
-﻿import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { engines, folderOf, toConfig, type ActiveEngine } from "./engines.svelte";
 import { nfc } from "./text";
@@ -116,32 +116,67 @@ function extensionForMime(mime: string): string {
   }
 }
 
-/** Point d'entrée unique de l'interface : elle ne sait pas quel moteur répond.
-    `chunkSecs` (local) et `timeoutSecs` (serveur) viennent des Paramètres.
-    `onProgress` n'est appelé que pour le moteur local (morceaux traités / total). */
-export async function transcribe(
+/** Fréquence d'échantillonnage du pipeline (voir convertToWav16kHz). */
+export const SAMPLE_RATE = 16000;
+
+/** Résultat d'une transcription, sans effet de bord (rien n'est sauvegardé). */
+export type TranscriptionResult = {
+  /** Texte normalisé en NFC. */
+  text: string;
+  /** Durée mesurée sur l'audio décodé (s). */
+  durationSec: number;
+  /** Étiquette du moteur, telle qu'enregistrée dans l'historique. */
+  engineLabel: string;
+};
+
+/** Formats que le décodeur natif (Rust) sait lire : plus besoin de rééchantillonner ici. */
+const NATIVE_AUDIO_EXT = new Set(["wav", "mp3", "flac", "ogg", "oga", "m4a", "mp4", "aiff", "aif"]);
+
+/** Appel du moteur local. `extension` renseignée = laisser Rust décoder l'audio d'origine. */
+function transcribeLocal(
+  model: string,
+  audioB64: string,
+  extension: string | null,
+  chunkSecs: number,
+): Promise<{ text: string; durationSec: number }> {
+  return invoke("transcribe_local", { model, audioB64, extension, chunkSecs });
+}
+
+/**
+ * Transcrit un audio et renvoie le texte normalisé, sans toucher à l'historique.
+ * C'est le point d'entrée du mode Labo (un lot ne doit pas alimenter l'historique).
+ *
+ * `engine` : moteur explicite (défaut : moteur actif). `chunkSecs` (local) et
+ * `timeoutSecs` (serveur) viennent des Paramètres. `onProgress` n'est appelé
+ * que pour le moteur local (morceaux traités / total).
+ *
+ * Pour un fichier importé dans un format que Rust décode (WAV, MP3, FLAC, OGG,
+ * M4A, AIFF), l'audio part tel quel : le décodage et le rééchantillonnage sont
+ * faits nativement, sans les tampons float32 de la WebView. Le micro (WebM/Opus)
+ * et les serveurs passent toujours par `convertToWav16kHz`.
+ */
+export async function runTranscription(
   audioBlob: Blob,
-  opts?: { extension?: string; chunkSecs?: number; timeoutSecs?: number; onProgress?: (done: number, total: number) => void },
-): Promise<string> {
-  const engine = engines.active;
+  opts?: {
+    engine?: ActiveEngine;
+    extension?: string;
+    chunkSecs?: number;
+    timeoutSecs?: number;
+    onProgress?: (done: number, total: number) => void;
+  },
+): Promise<TranscriptionResult> {
+  const engine = opts?.engine ?? engines.active;
   if (!engine) throw new Error("Aucun moteur sélectionné (écran Modèles)");
+  const mime = audioBlob.type.toLowerCase();
+  const ext = (opts?.extension ?? extensionForMime(mime)).toLowerCase();
+  // Un conteneur OGG/WebM contenant de l'Opus n'est pas décodable en Rust
+  // (symphonia n'a pas de décodeur Opus) : on ne tente pas le chemin natif.
+  const nativeExt = NATIVE_AUDIO_EXT.has(ext) && !mime.includes("opus");
+  const chunkSecs = opts?.chunkSecs ?? 25;
 
-  // Convertit en WAV 16kHz mono pour l'API de transcription
-  let wavBlob: Blob;
-  let duration: number;
-  try {
-    const converted = await convertToWav16kHz(audioBlob);
-    wavBlob = converted.wav;
-    duration = converted.durationSec;
-  } catch (e) {
-    console.error("Échec conversion WAV:", e);
-    throw new Error("Impossible de convertir l'audio en WAV 16kHz: " + String(e));
-  }
-  
-  const audioB64 = await blobToBase64(wavBlob);
-  const sampleRate = 16000;
+  let text = "";
+  let duration = 0;
 
-  let text: string;
   let unlisten: (() => void) | null = null;
   if (engine.kind === "local" && opts?.onProgress) {
     const cb = opts.onProgress;
@@ -151,38 +186,82 @@ export async function transcribe(
   }
   try {
     if (engine.kind === "local") {
-      text = await invoke<string>("transcribe_local", {
-        model: folderOf(engine.id),
-        audioB64,
-        chunkSecs: opts?.chunkSecs ?? 25,
-      });
+      const model = folderOf(engine.id);
+      if (nativeExt) {
+        try {
+          const native = await transcribeLocal(model, await blobToBase64(audioBlob), ext, chunkSecs);
+          text = native.text;
+          duration = native.durationSec;
+        } catch (e) {
+          // Format non décodable ici (Opus, WebM renommé…) : repli Web Audio.
+          if (!String(e).includes("AUDIO_DECODE:")) throw e;
+          console.warn("Décodage natif impossible, repli Web Audio :", e);
+          const converted = await convertToWav16kHz(audioBlob);
+          const fallback = await transcribeLocal(
+            model,
+            await blobToBase64(converted.wav),
+            null,
+            chunkSecs,
+          );
+          text = fallback.text;
+          duration = converted.durationSec;
+        }
+      } else {
+        const converted = await convertToWav16kHz(audioBlob);
+        const out = await transcribeLocal(model, await blobToBase64(converted.wav), null, chunkSecs);
+        text = out.text;
+        duration = converted.durationSec;
+      }
     } else {
+      const converted = await convertToWav16kHz(audioBlob);
       text = await invoke<string>("transcribe_server", {
         config: toConfig(engine),
-        audioB64,
+        audioB64: await blobToBase64(converted.wav),
         timeoutSecs: opts?.timeoutSecs ?? 120,
       });
+      duration = converted.durationSec;
     }
   } finally {
     unlisten?.();
   }
 
-  // Sauvegarde dans l'historique (garde le format original)
-  const engineLabel = engine.kind === "local" ? "local:" + engine.id : "server:" + engine.id;
+  // Un modèle peut produire du NFD : tout ce qui sort d'ici est en NFC.
+  const engineLabel =
+    engine.kind === "local" ? "local:" + folderOf(engine.id) : "server:" + engine.id;
+
+  return { text: nfc(text), durationSec: duration, engineLabel };
+}
+
+/** Point d'entrée de l'interface : transcrit puis sauvegarde dans l'historique.
+    `chunkSecs` (local) et `timeoutSecs` (serveur) viennent des Paramètres.
+    `onProgress` n'est appelé que pour le moteur local (morceaux traités / total). */
+export async function transcribe(
+  audioBlob: Blob,
+  opts?: {
+    engine?: ActiveEngine;
+    extension?: string;
+    chunkSecs?: number;
+    timeoutSecs?: number;
+    onProgress?: (done: number, total: number) => void;
+  },
+): Promise<string> {
+  const result = await runTranscription(audioBlob, opts);
+
+  // Sauvegarde dans l'historique (garde le format original de l'audio)
   try {
     await invoke<string>("save_transcription", {
-      audioB64: await blobToBase64(audioBlob), // Format original pour l'historique
-      originalText: text,
-      engine: engineLabel,
-      durationSec: duration,
-      sampleRate,
+      audioB64: await blobToBase64(audioBlob),
+      originalText: result.text,
+      engine: result.engineLabel,
+      durationSec: result.durationSec,
+      sampleRate: SAMPLE_RATE,
       extension: opts?.extension ?? extensionForMime(audioBlob.type),
     });
   } catch (e) {
     console.warn("Échec sauvegarde historique:", e);
   }
 
-  return text;
+  return result.text;
 }
 
 /** Interrompt la transcription locale en cours (après le morceau courant). */

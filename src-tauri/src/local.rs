@@ -1,4 +1,4 @@
-//! Moteur local : exécute un modèle wav2vec2/MMS exporté en ONNX, sans Python ni serveur.
+//! Moteur local : exécute un modèle wav2vec2 (CTC) exporté en ONNX, sans Python ni serveur.
 //! Les modèles sont des sous-dossiers de `<données de l'appli>/models/` contenant
 //! model.onnx (+ model.onnx.data), vocab.json et meta.json (produits par export_onnx.py).
 
@@ -17,6 +17,7 @@ use ort::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::audio_import;
 use crate::ctc::{self, Meta};
 use crate::fsops;
 
@@ -110,15 +111,13 @@ fn ort_lib_filename() -> &'static str {
 /// 1. `ORT_DYLIB_PATH` (posée par setup() pour les paquets, ou par l'utilisateur),
 /// 2. à côté de l'exécutable (dev / binaire direct, géré par build.rs).
 pub(crate) fn ort_library_path() -> Result<PathBuf, String> {
-    if let Ok(s) = std::env::var("ORT_DYLIB_PATH") {
-        if !s.is_empty() {
-            let p = PathBuf::from(&s);
-            return p.exists().then_some(p).ok_or_else(|| {
-                format!(
-                    "ONNX Runtime introuvable : ORT_DYLIB_PATH pointe vers un fichier absent ({s})"
-                )
-            });
-        }
+    if let Ok(s) = std::env::var("ORT_DYLIB_PATH")
+        && !s.is_empty()
+    {
+        let p = PathBuf::from(&s);
+        return p.exists().then_some(p).ok_or_else(|| {
+            format!("ONNX Runtime introuvable : ORT_DYLIB_PATH pointe vers un fichier absent ({s})")
+        });
     }
     let exe_dir = std::env::current_exe()
         .map_err(|e| format!("Impossible de localiser l'exécutable : {e}"))?
@@ -209,9 +208,9 @@ fn gpu_load_error(detail: &str) -> String {
         } else {
             "DirectML n'a pas pu démarrer"
         };
-        return format!(
+        format!(
             "GPU indisponible : {hint}. Choisis « CPU » ou « Auto » pour continuer. Détail : {why}"
-        );
+        )
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -220,6 +219,9 @@ fn gpu_load_error(detail: &str) -> String {
 }
 
 /// Applique le nombre de threads CPU imposé (None = défaut ORT).
+///
+/// Le type d'erreur vient d'ort et ne peut pas être réduit ici.
+#[allow(clippy::result_large_err)]
 fn apply_threads(b: SessionBuilder, threads: Option<usize>) -> BuilderResult {
     match threads {
         Some(n) => b.with_intra_threads(n),
@@ -405,7 +407,13 @@ fn transcribe_blocking(
     is_cancelled: &dyn Fn() -> bool,
 ) -> Result<String, String> {
     let (samples, rate) = ctc::parse_wav(wav)?;
-    let audio = ctc::resample(&samples, rate, loaded.meta.sample_rate);
+    // Le chemin natif livre déjà du 16 kHz : recopier tout le signal (plusieurs
+    // dizaines de Mo pour une heure d'audio) ne servirait à rien.
+    let audio = if rate == loaded.meta.sample_rate {
+        samples
+    } else {
+        ctc::resample(&samples, rate, loaded.meta.sample_rate)
+    };
     if audio.len() < MIN_CHUNK_SAMPLES {
         return Err("Audio trop court".into());
     }
@@ -508,11 +516,10 @@ pub async fn load_local_model(
         .lock()
         .map_err(|_| "Verrou device_mode indisponible".to_string())?
         .clone();
-    let threads = state
+    let threads = *state
         .cpu_threads
         .lock()
-        .map_err(|_| "Verrou cpu_threads indisponible".to_string())?
-        .clone();
+        .map_err(|_| "Verrou cpu_threads indisponible".to_string())?;
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let mut guard = slot
             .lock()
@@ -525,6 +532,21 @@ pub async fn load_local_model(
     .map_err(|e| e.to_string())?
 }
 
+/// Résultat d'une transcription locale : le texte, et la durée mesurée sur
+/// l'audio (connue sans la WebView quand le décodage est natif).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalTranscript {
+    pub text: String,
+    pub duration_sec: f32,
+}
+
+/// Formats que le décodeur natif sait lire : pour eux, la WebView n'a plus à
+/// rééchantillonner avant l'envoi (voir `audio_import`).
+const NATIVE_AUDIO_EXT: [&str; 9] = [
+    "wav", "mp3", "flac", "ogg", "oga", "m4a", "mp4", "aiff", "aif",
+];
+
 #[tauri::command]
 pub async fn transcribe_local(
     app: AppHandle,
@@ -532,19 +554,65 @@ pub async fn transcribe_local(
     model: String,
     audio_b64: String,
     chunk_secs: Option<f32>,
+    extension: Option<String>,
+) -> Result<LocalTranscript, String> {
+    // Décodage base64 dans le thread bloquant : un gros fichier ne monopolise
+    // pas un worker du runtime async.
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        STANDARD.decode(audio_b64).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    let ext = extension
+        .unwrap_or_default()
+        .trim_start_matches('.')
+        .to_ascii_lowercase();
+
+    // Format lisible en Rust : le décodage et le rééchantillonnage (sinc
+    // fenêtré) remplacent ceux de la WebView — pas de float32 stéréo complet
+    // en mémoire, pas de WAV réécrit en JavaScript.
+    let (wav, duration_sec) = if NATIVE_AUDIO_EXT.contains(&ext.as_str()) {
+        let decoded = tauri::async_runtime::spawn_blocking(move || {
+            audio_import::bytes_to_wav16k(bytes, &ext)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("AUDIO_DECODE:{e}"))?;
+        (decoded.wav, decoded.duration_sec)
+    } else {
+        // WAV 16 kHz mono produit par la WebView (micro, Opus, WebM…).
+        let data_len = bytes.len().saturating_sub(44);
+        let duration = data_len as f32 / 2.0 / audio_import::TARGET_RATE as f32;
+        (bytes, duration)
+    };
+
+    let text = transcribe_wav(&app, state.inner(), model, wav, chunk_secs).await?;
+    Ok(LocalTranscript { text, duration_sec })
+}
+
+/// Transcrit un WAV déjà décodé (PCM 16 bits mono 16 kHz).
+///
+/// Séparé de `transcribe_local` pour que le Labo fournisse ses octets après un
+/// décodage natif (voir `audio_import`) sans repasser l'audio par l'IPC.
+pub async fn transcribe_wav(
+    app: &AppHandle,
+    state: &LocalState,
+    model: String,
+    wav: Vec<u8>,
+    chunk_secs: Option<f32>,
 ) -> Result<String, String> {
-    let dir = model_dir(&app, &model)?;
+    let dir = model_dir(app, &model)?;
     let slot = state.slot.clone();
     let mode = state
         .device_mode
         .lock()
         .map_err(|_| "Verrou device_mode indisponible".to_string())?
         .clone();
-    let threads = state
+    let threads = *state
         .cpu_threads
         .lock()
-        .map_err(|_| "Verrou cpu_threads indisponible".to_string())?
-        .clone();
+        .map_err(|_| "Verrou cpu_threads indisponible".to_string())?;
     // Génération de cette transcription : `cancel_transcription` invalide les anciennes.
     let my_id = {
         let mut g = state
@@ -557,10 +625,8 @@ pub async fn transcribe_local(
     let run_id = state.run_id.clone();
     // Durée max par morceau (réglable dans Paramètres), bornée pour rester raisonnable.
     let chunk_secs = chunk_secs.unwrap_or(MAX_CHUNK_SECS).clamp(5.0, 120.0);
+    let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
-        // Décodage base64 dans le thread bloquant : un gros fichier ne monopolise
-        // pas un worker du runtime async.
-        let wav = STANDARD.decode(audio_b64).map_err(|e| e.to_string())?;
         let mut guard = slot
             .lock()
             .map_err(|_| "Verrou du modèle indisponible".to_string())?;
@@ -637,10 +703,10 @@ pub async fn unload_local_model(
         let mut guard = slot
             .lock()
             .map_err(|_| "Verrou du modèle indisponible".to_string())?;
-        if let Some(name) = model {
-            if guard.as_ref().is_some_and(|l| l.name != name) {
-                return Ok(false);
-            }
+        if let Some(name) = model
+            && guard.as_ref().is_some_and(|l| l.name != name)
+        {
+            return Ok(false);
         }
         let was = guard.is_some();
         *guard = None;

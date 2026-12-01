@@ -14,6 +14,7 @@
   import { History, Play, Pause, Edit2, Save, Trash2, Download, FileText, Loader2, X, CheckCircle, Clock, Mic } from "@lucide/svelte";
   import { cn } from "$lib/utils";
   import { settings } from "$lib/settings.svelte";
+  import { nfc } from "$lib/text";
 
   type TranscriptionStatus = "original" | "pending" | "corrected";
 
@@ -150,9 +151,13 @@
   async function saveCorrection() {
     if (!detail || saving) return;
     saving = true;
+    // Normalise en NFC avant l'enregistrement : la correction reste un seul
+    // point de code par caractère, comme le texte du moteur.
+    const value = nfc(editedText);
     try {
-      await invoke("update_transcription", { id: detail.id, correctedText: editedText });
-      detail = { ...detail, corrected_text: editedText, status: editedText.trim() ? "corrected" : "pending" };
+      await invoke("update_transcription", { id: detail.id, correctedText: value });
+      detail = { ...detail, corrected_text: value, status: value.trim() ? "corrected" : "pending" };
+      editedText = value;
       const idx = history.findIndex(h => h.id === detail!.id);
       if (idx >= 0) history[idx] = detail;
       toast.success("Correction sauvegardée");
@@ -178,19 +183,28 @@
     }
   }
 
-  async function exportMMS() {
-    const dir = await open({ directory: true, title: "Choisis le dossier de sortie pour l'export MMS" });
+  async function exportDataset() {
+    const dir = await open({ directory: true, title: "Choisis le dossier de sortie de l'export" });
     if (!dir || typeof dir !== "string") return;
 
     exporting = true;
     try {
-      const path = await invoke<string>("export_mms_tsv", {
+      const summary = await invoke<{
+        path: string;
+        exported: number;
+        skippedMissing: number;
+        skippedEmpty: number;
+      }>("export_dataset_tsv", {
         outputDir: dir,
         correctedOnly: settings.data.correctedOnly,
         language: settings.data.language,
         speaker: settings.data.speaker,
       });
-      toast.success(`Exporté dans ${path}`);
+      const skipped = summary.skippedMissing + summary.skippedEmpty;
+      toast.success(
+        `${summary.exported} entrée(s) exportée(s) dans ${summary.path}` +
+          (skipped > 0 ? ` — ${skipped} ignorée(s)` : ""),
+      );
     } catch (e) {
       toast.error("Erreur export: " + String(e));
     } finally {
@@ -212,14 +226,14 @@
       <History class="h-6 w-6 text-muted-foreground" />
       <h1 class="text-2xl font-semibold tracking-tight">Historique & Correction</h1>
     </div>
-    <Button variant="outline" size="sm" onclick={exportMMS} disabled={exporting || history.length === 0}>
+    <Button variant="outline" size="sm" onclick={exportDataset} disabled={exporting || history.length === 0}>
       <Download class="mr-2 h-3 w-3" />
-      {exporting ? "Export en cours..." : "Exporter MMS (.tsv)"}
+      {exporting ? "Export en cours..." : "Exporter le dataset (.tsv)"}
     </Button>
   </div>
 
   <p class="mb-6 text-sm text-muted-foreground">
-    {history.length} transcription{history.length > 1 ? "s" : ""} — Clique pour corriger, exporte les corrigées pour MMS-1B-all
+    {history.length} transcription{history.length > 1 ? "s" : ""} — Clique pour corriger, puis exporte le dataset depuis le bouton ci-dessus
   </p>
 
   <div class="grid gap-6 lg:grid-cols-[280px_1fr]">
@@ -394,7 +408,7 @@
             </div>
             {#if detail.status === "corrected"}
               <p class="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                <CheckCircle class="h-3 w-3" /> Corrigé et prêt pour l'export MMS
+                <CheckCircle class="h-3 w-3" /> Corrigé et prêt pour l'export
               </p>
             {:else if detail.status === "pending"}
               <p class="text-xs text-amber-600 dark:text-amber-400">En attente de correction</p>

@@ -1,4 +1,4 @@
-//! Pré-traitement audio et décodage CTC pour wav2vec2 / MMS.
+//! Pré-traitement audio et décodage CTC pour wav2vec2 (CTC).
 //! Aucune dépendance au runtime ONNX : cette partie est testée à part (`cargo test`).
 
 use serde_json::Value;

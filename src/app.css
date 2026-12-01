@@ -1,4 +1,4 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 
 /* Charis (successeur de Charis SIL, SIL OFL — voir static/fonts/OFL.txt),
    auto-hébergée pour rester utilisable hors ligne. */
@@ -168,3 +168,509 @@
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 }
+/* ---------------------------------------------------------------------------
+   Night Lab : habillage du mode développeur (décisions validées).
+   Activé par <html data-mode="labo"> (voir lib/labo.svelte.ts). Le sélecteur
+   d'attribut est plus spécifique que :root et .dark : toute l'application
+   change d'ambiance, y compris hors de la page Labo.
+   --------------------------------------------------------------------------- */
+html[data-mode="labo"] {
+  --background: #0b0e1a;
+  --surface: #11152a;
+  --foreground: #e6e9f5;
+  --card: rgba(21, 26, 48, 0.72);
+  --card-foreground: #e6e9f5;
+  --popover: #12162b;
+  --popover-foreground: #e6e9f5;
+  --primary: #8b5cf6;
+  --primary-foreground: #0b0e1a;
+  --secondary: #1b2140;
+  --secondary-foreground: #c9ceff;
+  --muted: #171c33;
+  --muted-foreground: #8a90a8;
+  --accent: #22d3ee;
+  --accent-foreground: #04121a;
+  --destructive: #f87171;
+  --destructive-foreground: #0b0e1a;
+  --danger: #f87171;
+  --border: rgba(139, 92, 246, 0.22);
+  --input: rgba(139, 92, 246, 0.18);
+  --ring: #8b5cf6;
+  color-scheme: dark;
+}
+
+/* Fond dégradé + deux halos très diffus. */
+html[data-mode="labo"] body {
+  background-image:
+    radial-gradient(1100px 560px at 12% -10%, rgba(139, 92, 246, 0.22), transparent 70%),
+    radial-gradient(900px 520px at 100% 0%, rgba(34, 211, 238, 0.12), transparent 65%),
+    linear-gradient(160deg, #0b0e1a, #11152a);
+  background-attachment: fixed;
+}
+
+/* Liseré supérieur 2 px violet/cyan animé. */
+html[data-mode="labo"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2px;
+  z-index: 70;
+  pointer-events: none;
+  background: linear-gradient(90deg, #8b5cf6, #22d3ee, #8b5cf6);
+  background-size: 200% 100%;
+  animation: labo-rim 6s linear infinite;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.45);
+}
+@keyframes labo-rim {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+/* Grain global 2,5 % (SVG inline, aucune requête réseau). */
+html[data-mode="labo"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.025;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+}
+
+/* En-tête en verre dépoli. */
+html[data-mode="labo"] main > header {
+  background: rgba(17, 21, 42, 0.62);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border-bottom-color: rgba(139, 92, 246, 0.25);
+}
+
+/* Cartes en verre : bordure qui s'illumine au survol. */
+html[data-mode="labo"] [data-slot="card"] {
+  backdrop-filter: blur(10px);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+html[data-mode="labo"] [data-slot="card"]:hover {
+  border-color: rgba(34, 211, 238, 0.45);
+  box-shadow:
+    0 0 0 1px rgba(139, 92, 246, 0.25),
+    0 18px 40px -24px rgba(34, 211, 238, 0.35);
+}
+
+/* Barre latérale : teinte, logo en dégradé, deux halos qui dérivent. */
+html[data-mode="labo"] [data-app-sidebar] {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #12162b, #0c1020);
+  box-shadow: inset -1px 0 0 rgba(139, 92, 246, 0.18);
+}
+html[data-mode="labo"] [data-app-sidebar]::before,
+html[data-mode="labo"] [data-app-sidebar]::after {
+  content: "";
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 0.5;
+  pointer-events: none;
+  z-index: 0;
+}
+html[data-mode="labo"] [data-app-sidebar]::before {
+  top: -60px;
+  left: -80px;
+  background: #8b5cf6;
+  animation: labo-drift-a 18s ease-in-out infinite alternate;
+}
+html[data-mode="labo"] [data-app-sidebar]::after {
+  bottom: -80px;
+  right: -70px;
+  background: #22d3ee;
+  animation: labo-drift-b 24s ease-in-out infinite alternate;
+}
+@keyframes labo-drift-a {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(60px, 40px, 0);
+  }
+}
+@keyframes labo-drift-b {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50px, -30px, 0);
+  }
+}
+
+html[data-mode="labo"] [data-app-sidebar] > div:first-child {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(90deg, #8b5cf6, #22d3ee);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: 0.06em;
+}
+html[data-mode="labo"] [data-app-sidebar] nav {
+  position: relative;
+  z-index: 1;
+}
+html[data-mode="labo"] [data-app-sidebar] nav a {
+  animation: labo-nav-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 0.36s;
+}
+html[data-mode="labo"] [data-app-sidebar] nav a:nth-child(2) {
+  animation-delay: 0.4s;
+}
+html[data-mode="labo"] [data-app-sidebar] nav a:nth-child(3) {
+  animation-delay: 0.44s;
+}
+html[data-mode="labo"] [data-app-sidebar] nav a:nth-child(4) {
+  animation-delay: 0.48s;
+}
+html[data-mode="labo"] [data-app-sidebar] nav a:nth-child(5) {
+  animation-delay: 0.52s;
+}
+@keyframes labo-nav-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Badge LABO : arrive en glissant, point qui respire. */
+html[data-mode="labo"] .labo-badge {
+  animation: labo-badge-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes labo-badge-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.labo-dot {
+  animation: labo-breath 2.4s ease-in-out infinite;
+}
+@keyframes labo-breath {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+/* Voile de transition (components/LaboTransition.svelte). */
+.labo-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  pointer-events: none;
+}
+.labo-veil[data-phase="opening"] {
+  animation: labo-veil-dissolve 0.4s ease-in both;
+}
+@keyframes labo-veil-dissolve {
+  to {
+    opacity: 0;
+  }
+}
+
+.labo-slats {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: repeat(9, 1fr);
+}
+.labo-slats span {
+  background: linear-gradient(180deg, #0a0d18, #141830);
+  border-block: 1px solid rgba(139, 92, 246, 0.14);
+  transform-origin: top;
+}
+.labo-veil[data-phase="closing"] .labo-slats span {
+  animation: labo-slat-close 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i) * 24ms);
+}
+.labo-veil[data-phase="opening"] .labo-slats span {
+  animation: labo-slat-open 0.42s ease-in both;
+  animation-delay: calc(var(--i) * 20ms);
+}
+@keyframes labo-slat-close {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes labo-slat-open {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0);
+  }
+}
+
+/* Iris circulaire depuis l'interrupteur (--labo-x / --labo-y). */
+.labo-iris {
+  position: absolute;
+  left: var(--labo-x, 50%);
+  top: var(--labo-y, 50%);
+  width: 220vmax;
+  height: 220vmax;
+  margin: -110vmax;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(139, 92, 246, 0.55) 0%,
+    rgba(34, 211, 238, 0.18) 45%,
+    transparent 70%
+  );
+  transform: scale(0.02);
+}
+.labo-veil[data-phase="closing"][data-direction="in"] .labo-iris {
+  animation: labo-iris-grow 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.labo-veil[data-phase="closing"][data-direction="out"] .labo-iris {
+  animation: labo-iris-shrink 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.labo-veil[data-phase="opening"] .labo-iris {
+  opacity: 0;
+}
+@keyframes labo-iris-grow {
+  from {
+    transform: scale(0.02);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0.35;
+  }
+}
+@keyframes labo-iris-shrink {
+  from {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  to {
+    transform: scale(0.02);
+    opacity: 0.9;
+  }
+}
+
+.labo-mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 1.1rem;
+  letter-spacing: 0.5em;
+  text-transform: uppercase;
+  color: rgba(34, 211, 238, 0.9);
+  animation: labo-mark 0.9s ease-out both;
+}
+@keyframes labo-mark {
+  from {
+    opacity: 0;
+    letter-spacing: 0.8em;
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.5em;
+  }
+}
+
+/* Rideau de démarrage peint par app.html (avant le montage Svelte). */
+#nju-boot {
+  display: none;
+}
+html[data-boot="labo"] #nju-boot {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: radial-gradient(circle at 50% 45%, rgba(27, 33, 64, 0.95), #0b0e1a 72%);
+}
+html[data-boot="labo"] #nju-boot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 40%, rgba(34, 211, 238, 0.32) 50%, transparent 60%);
+  background-size: 250% 100%;
+  animation: labo-shimmer 0.6s ease-out both;
+}
+@keyframes labo-shimmer {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -40% 0;
+  }
+}
+html[data-boot="labo"] [data-app-sidebar] nav a {
+  animation: none;
+}
+
+/* Fondu de sortie du rideau (classe posée par lib/labo.svelte.ts). */
+#nju-boot.is-leaving {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+  background: #0b0e1a;
+  animation: labo-boot-out 0.28s ease-out both;
+}
+@keyframes labo-boot-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Accessibilité : mouvement réduit = aucun voile animé ni aurora. */
+@media (prefers-reduced-motion: reduce) {
+  .labo-veil,
+  .labo-slats span,
+  .labo-iris,
+  .labo-mark,
+  .labo-dot,
+  .labo-badge,
+  html[data-mode="labo"] body::before,
+  html[data-mode="labo"] [data-app-sidebar] nav a,
+  html[data-mode="labo"] [data-app-sidebar]::before,
+  html[data-mode="labo"] [data-app-sidebar]::after,
+  html[data-boot="labo"] #nju-boot::after {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Palettes de couleur (voir src/lib/themes.ts).
+   Placées après Night Lab et le mode sombre : elles gagnent le conflit de
+   spécificité sans toucher aux fonds. Seule la couleur d'accent change, donc
+   les contrastes des cartes, tableaux et badges restent ceux du thème.
+   La palette « nju » n'a pas de bloc : ce sont les valeurs de base.
+   --------------------------------------------------------------------------- */
+html[data-palette="ocean"] {
+  --primary: oklch(0.56 0.13 200);
+  --primary-foreground: #fff;
+  --accent: oklch(0.56 0.13 200);
+  --accent-foreground: #fff;
+  --ring: oklch(0.56 0.13 200 / 0.5);
+}
+
+html.dark[data-palette="ocean"],
+html[data-mode="labo"][data-palette="ocean"] {
+  --primary: oklch(0.75 0.12 200);
+  --primary-foreground: #04201f;
+  --accent: oklch(0.75 0.12 200);
+  --accent-foreground: #04201f;
+  --ring: oklch(0.75 0.12 200 / 0.5);
+}
+
+html[data-palette="foret"] {
+  --primary: oklch(0.52 0.13 150);
+  --primary-foreground: #fff;
+  --accent: oklch(0.52 0.13 150);
+  --accent-foreground: #fff;
+  --ring: oklch(0.52 0.13 150 / 0.5);
+}
+
+html.dark[data-palette="foret"],
+html[data-mode="labo"][data-palette="foret"] {
+  --primary: oklch(0.76 0.14 148);
+  --primary-foreground: #06180f;
+  --accent: oklch(0.76 0.14 148);
+  --accent-foreground: #06180f;
+  --ring: oklch(0.76 0.14 148 / 0.5);
+}
+
+html[data-palette="braise"] {
+  --primary: oklch(0.6 0.16 45);
+  --primary-foreground: #fff;
+  --accent: oklch(0.6 0.16 45);
+  --accent-foreground: #fff;
+  --ring: oklch(0.6 0.16 45 / 0.5);
+}
+
+html.dark[data-palette="braise"],
+html[data-mode="labo"][data-palette="braise"] {
+  --primary: oklch(0.78 0.14 55);
+  --primary-foreground: #1c0f04;
+  --accent: oklch(0.78 0.14 55);
+  --accent-foreground: #1c0f04;
+  --ring: oklch(0.78 0.14 55 / 0.5);
+}
+
+html[data-palette="amethyste"] {
+  --primary: oklch(0.55 0.2 300);
+  --primary-foreground: #fff;
+  --accent: oklch(0.55 0.2 300);
+  --accent-foreground: #fff;
+  --ring: oklch(0.55 0.2 300 / 0.5);
+}
+
+html.dark[data-palette="amethyste"],
+html[data-mode="labo"][data-palette="amethyste"] {
+  --primary: oklch(0.76 0.14 300);
+  --primary-foreground: #170a1f;
+  --accent: oklch(0.76 0.14 300);
+  --accent-foreground: #170a1f;
+  --ring: oklch(0.76 0.14 300 / 0.5);
+}
+
+html[data-palette="rose"] {
+  --primary: oklch(0.58 0.19 355);
+  --primary-foreground: #fff;
+  --accent: oklch(0.58 0.19 355);
+  --accent-foreground: #fff;
+  --ring: oklch(0.58 0.19 355 / 0.5);
+}
+
+html.dark[data-palette="rose"],
+html[data-mode="labo"][data-palette="rose"] {
+  --primary: oklch(0.76 0.14 358);
+  --primary-foreground: #1f0710;
+  --accent: oklch(0.76 0.14 358);
+  --accent-foreground: #1f0710;
+  --ring: oklch(0.76 0.14 358 / 0.5);
+}
+
+html[data-palette="sable"] {
+  --primary: oklch(0.62 0.12 80);
+  --primary-foreground: #fff;
+  --accent: oklch(0.62 0.12 80);
+  --accent-foreground: #fff;
+  --ring: oklch(0.62 0.12 80 / 0.5);
+}
+
+html.dark[data-palette="sable"],
+html[data-mode="labo"][data-palette="sable"] {
+  --primary: oklch(0.82 0.13 85);
+  --primary-foreground: #171205;
+  --accent: oklch(0.82 0.13 85);
+  --accent-foreground: #171205;
+  --ring: oklch(0.82 0.13 85 / 0.5);
+}
+

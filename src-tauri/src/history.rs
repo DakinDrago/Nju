@@ -1,8 +1,12 @@
-//! Historique des transcriptions : stockage, correction, export MMS-1B-all (TSV)
+//! Historique des transcriptions : stockage, correction, export du dataset (TSV)
 //!
 //! L'index (`history/index.json`) est réécrit de façon atomique (fichier
 //! temporaire + `rename`) avec une copie de secours (`.bak`) : une coupure
 //! pendant l'écriture ne peut plus rendre tout l'historique illisible.
+//!
+//! Les textes sont normalisés en NFC à l'écriture **et** à la lecture : les
+//! anciennes entrées enregistrées en NFD (modèles produisant des lettres
+//! décomposées) sont corrigées à l'affichage comme à l'export.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -12,14 +16,13 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
-const SPEAKER_ID: &str = "speaker_001";
-const LANGUAGE: &str = "fmp";
+use crate::dataset::{self, ExportEntry, ExportOptions, ExportSummary, nfc};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Transcription {
     pub id: String,
     pub timestamp: String,  // ISO 8601
-    pub engine: String,     // ex: "local:mms-fmp" ou "server:mon-serveur"
+    pub engine: String,     // ex: "local:mon-modele" ou "server:mon-serveur"
     pub audio_file: String, // chemin relatif à history/ : "audio/uuid.wav"
     pub original_text: String,
     #[serde(default)]
@@ -32,16 +35,12 @@ pub struct Transcription {
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum TranscriptionStatus {
-    Original,  // texte original, pas corrigé
+    #[default]
+    Original, // texte original, pas corrigé
     Pending,   // en attente de correction
     Corrected, // corrigé par l'utilisateur
-}
-
-impl Default for TranscriptionStatus {
-    fn default() -> Self {
-        TranscriptionStatus::Original
-    }
 }
 
 pub struct HistoryState {
@@ -51,6 +50,18 @@ pub struct HistoryState {
     audio_dir: PathBuf,
     index_path: PathBuf,
     lock: Arc<Mutex<()>>,
+}
+
+/// Normalise les textes lus (couvre les entrées NFD écrites par d'anciennes versions).
+fn normalize_items(items: Vec<Transcription>) -> Vec<Transcription> {
+    items
+        .into_iter()
+        .map(|mut t| {
+            t.original_text = nfc(&t.original_text);
+            t.corrected_text = nfc(&t.corrected_text);
+            t
+        })
+        .collect()
 }
 
 /// Écrit un fichier de façon atomique : contenu dans `<nom>.tmp`, copie de
@@ -121,16 +132,16 @@ impl HistoryState {
             Err(e) => return Err(e.to_string()),
         };
         match serde_json::from_str(&content) {
-            Ok(items) => Ok(items),
+            Ok(items) => Ok(normalize_items(items)),
             Err(e) => {
                 // Index corrompu (écriture interrompue par une ancienne version) :
                 // on tente la copie de secours avant d'abandonner.
                 let bak = self.index_path.with_extension("json.bak");
-                if let Ok(backup) = fs::read_to_string(&bak) {
-                    if let Ok(items) = serde_json::from_str(&backup) {
-                        eprintln!("index.json illisible, récupération depuis index.json.bak");
-                        return Ok(items);
-                    }
+                if let Ok(backup) = fs::read_to_string(&bak)
+                    && let Ok(items) = serde_json::from_str(&backup)
+                {
+                    eprintln!("index.json illisible, récupération depuis index.json.bak");
+                    return Ok(normalize_items(items));
                 }
                 Err(format!("index.json illisible : {e}"))
             }
@@ -226,7 +237,7 @@ pub async fn save_transcription(
         timestamp: chrono::Utc::now().to_rfc3339(),
         engine,
         audio_file,
-        original_text,
+        original_text: nfc(&original_text),
         corrected_text: String::new(),
         duration_sec,
         sample_rate,
@@ -286,8 +297,8 @@ pub async fn update_transcription(
             .iter_mut()
             .find(|t| t.id == id)
             .ok_or_else(|| "Transcription non trouvée".to_string())?;
-        t.corrected_text = corrected_text.clone();
-        t.status = if corrected_text.trim().is_empty() {
+        t.corrected_text = nfc(&corrected_text);
+        t.status = if t.corrected_text.trim().is_empty() {
             TranscriptionStatus::Pending
         } else {
             TranscriptionStatus::Corrected
@@ -312,150 +323,66 @@ pub async fn delete_transcription(
             .ok_or_else(|| "Transcription non trouvée".to_string())?;
         Ok(items.remove(pos))
     })?;
-    if let Ok(path) = history.audio_path(&removed.audio_file) {
-        if let Err(e) = fs::remove_file(&path) {
-            if e.kind() != std::io::ErrorKind::NotFound {
-                eprintln!("Suppression audio impossible ({}): {e}", path.display());
-            }
-        }
+    if let Ok(path) = history.audio_path(&removed.audio_file)
+        && let Err(e) = fs::remove_file(&path)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        eprintln!("Suppression audio impossible ({}): {e}", path.display());
     }
     Ok(())
 }
 
-/// Neutralise les caractères qui casseraient un champ TSV.
-fn tsv_field(value: &str) -> String {
-    value
-        .chars()
-        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
-        .collect::<String>()
-        .trim()
-        .to_string()
-}
-
-/// Exporte au format MMS-1B-all (TSV) + copie les audios.
-/// `language` / `speaker` : valeurs réglables dans Paramètres (défauts : "fmp" / "speaker_001").
+/// Exporte le dataset (TSV + copie des audios) via le module partagé.
+///
+/// `language` / `speaker` : valeurs réglables dans Paramètres (défauts : "fmp" /
+/// "speaker_001"). `corrected_only` : n'exporter que les transcriptions corrigées.
 #[tauri::command]
-pub async fn export_mms_tsv(
+pub async fn export_dataset_tsv(
     state: State<'_, HistoryState>,
     output_dir: String,
     corrected_only: Option<bool>,
     language: Option<String>,
     speaker: Option<String>,
-) -> Result<String, String> {
+) -> Result<ExportSummary, String> {
     let history = state.inner();
     let items = history.read_index()?;
 
     let corrected_only = corrected_only.unwrap_or(true);
-    let language = language
-        .as_deref()
-        .map(tsv_field)
-        .filter(|l| !l.is_empty())
-        .unwrap_or_else(|| LANGUAGE.to_string());
-    let speaker = speaker
-        .as_deref()
-        .map(tsv_field)
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| SPEAKER_ID.to_string());
+    let opts = ExportOptions {
+        language: language.unwrap_or_default(),
+        speaker: speaker.unwrap_or_default(),
+        copy_audio: true,
+    };
 
-    let selected: Vec<_> = items
+    let entries: Vec<ExportEntry> = items
         .into_iter()
         .filter(|t| !corrected_only || t.status == TranscriptionStatus::Corrected)
+        .map(|t| {
+            let text = if t.corrected_text.trim().is_empty() {
+                t.original_text.clone()
+            } else {
+                t.corrected_text.clone()
+            };
+            // `existing_audio_path` confine le chemin à `history/audio/` : un lien
+            // symbolique sortant n'est jamais copié. En cas d'échec (fichier
+            // absent), le chemin reste inexistant et l'export le compte comme
+            // manquant au lieu d'échouer entièrement.
+            let audio_path = history
+                .existing_audio_path(&t.audio_file)
+                .unwrap_or_else(|_| history.base_dir.join("audio").join("__absent__"));
+            ExportEntry {
+                audio_path,
+                text,
+                duration_sec: t.duration_sec,
+            }
+        })
         .collect();
 
-    if selected.is_empty() {
+    if entries.is_empty() {
         return Err("Aucune transcription à exporter".into());
     }
 
-    let out_base = PathBuf::from(&output_dir);
-    let export_dir = out_base.join(format!(
-        "export_mms_{}",
-        chrono::Utc::now().format("%Y-%m-%d_%H-%M-%S")
-    ));
-    let audio_out_dir = export_dir.join("audio");
-    fs::create_dir_all(&audio_out_dir).map_err(|e| e.to_string())?;
-
-    // Copie les fichiers audio et ne garde que les entrées réellement exportables :
-    // une ligne TSV sans fichier audio casserait le dataset.
-    let mut exported: Vec<(&Transcription, String)> = Vec::new();
-    let mut missing = 0usize;
-    for t in &selected {
-        let src = match history.audio_path(&t.audio_file) {
-            Ok(p) if p.is_file() => p,
-            _ => {
-                missing += 1;
-                continue;
-            }
-        };
-        let Some(name) = src.file_name() else {
-            missing += 1;
-            continue;
-        };
-        fs::copy(&src, audio_out_dir.join(name))
-            .map_err(|e| format!("Copie audio {} : {e}", t.id))?;
-        // Le TSV référence les fichiers depuis la racine de l'export.
-        exported.push((t, format!("audio/{}", name.to_string_lossy())));
-    }
-
-    if exported.is_empty() {
-        return Err(
-            "Aucun fichier audio disponible pour l'export (les enregistrements ont peut-être été supprimés)"
-                .into(),
-        );
-    }
-    if missing > 0 {
-        eprintln!("{missing} entrée(s) ignorée(s) : fichier audio manquant dans l'historique");
-    }
-
-    // Génère le TSV
-    let tsv_path = export_dir.join("dataset.tsv");
-    let mut tsv_content = String::from("path\ttext\tlanguage\tspeaker_id\tduration\n");
-    for (t, relative_path) in &exported {
-        let text =
-            if t.status == TranscriptionStatus::Corrected && !t.corrected_text.trim().is_empty() {
-                &t.corrected_text
-            } else {
-                &t.original_text
-            };
-        let text_escaped = tsv_field(text);
-        tsv_content.push_str(&format!(
-            "{}\t{}\t{}\t{}\t{:.3}\n",
-            relative_path, text_escaped, language, speaker, t.duration_sec
-        ));
-    }
-    fs::write(&tsv_path, tsv_content).map_err(|e| e.to_string())?;
-
-    // README
-    let total_duration: f32 = exported.iter().map(|(t, _)| t.duration_sec).sum();
-    let readme = format!(
-        r#"# Export MMS-1B-all - {}
-
-- Échantillons : {}
-- Durée totale : {:.1}s ({:.1} min)
-- Langue : {}
-- Locuteur : {}
-- Filtre : {}
-
-Généré le {} par Njū'
-"#,
-        export_dir
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "export".to_string()),
-        exported.len(),
-        total_duration,
-        total_duration / 60.0,
-        language,
-        speaker,
-        if corrected_only {
-            "corrigées uniquement"
-        } else {
-            "toutes"
-        },
-        chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC")
-    );
-    fs::write(export_dir.join("README.md"), readme).map_err(|e| e.to_string())?;
-
-    Ok(export_dir.display().to_string())
+    dataset::export_dataset(Path::new(&output_dir), "export", &entries, &opts)
 }
 
 /// Initialise l'état historique (appelé au démarrage)

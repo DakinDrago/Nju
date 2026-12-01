@@ -16,11 +16,32 @@
             (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
           document.documentElement.classList.toggle("dark", dark);
         } catch {}
+        // Palette d'accent : posée avant la première peinture, sinon un
+        // flash bleu apparaît quand une autre couleur est choisie.
+        // (Vérifiée dans lib/themes.ts, reprise par lib/theme.svelte.ts.)
+        try {
+          const palette = localStorage.getItem("nju-palette");
+          if (palette && /^[a-z]+$/.test(palette)) {
+            document.documentElement.dataset.palette = palette;
+          }
+        } catch {}
+        // Mode développeur : peint l'ambiance Night Lab avant la première frame
+        // (lib/labo.svelte.ts confirme data-mode puis retire data-boot au montage).
+        try {
+          const raw = localStorage.getItem("nju-settings");
+          const saved = raw ? JSON.parse(raw) : null;
+          if (saved && saved.devMode === true && saved.laboAmbiance !== false) {
+            document.documentElement.dataset.mode = "labo";
+            document.documentElement.dataset.boot = "labo";
+          }
+        } catch {}
       })();
     </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">
+    <!-- Rideau de démarrage du mode Labo : supprimé au premier rendu Svelte. -->
+    <div id="nju-boot" aria-hidden="true"></div>
     <div style="display: contents">%sveltekit.body%</div>
   </body>
 </html>

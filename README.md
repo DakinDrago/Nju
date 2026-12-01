@@ -8,7 +8,7 @@
 **Transcription audio locale ou par serveur, pensée pour le fe'efe'e (`fmp`).**
 
 Njū' (`to-nju`) enregistre ou importe de l'audio, le transcrit, permet de corriger
-le texte et exporte un corpus prêt pour l'entraînement de MMS-1B-all. Tout peut
+le texte et exporte un corpus prêt pour l'entraînement d'un modèle ASR. Tout peut
 fonctionner hors ligne avec un modèle ONNX local ; un serveur compatible OpenAI
 peut aussi être utilisé.
 
@@ -17,13 +17,15 @@ peut aussi être utilisé.
 - **Enregistrement micro** avec raccourci global configurable
   (`Ctrl+Shift+Space` par défaut), utilisable depuis n'importe quelle application.
 - **Import audio** par glisser-déposer ou sélection de fichier.
-- **Deux moteurs** : modèle local ONNX (wav2vec2/MMS) ou serveur compatible
+- **Deux moteurs** : modèle local ONNX (wav2vec2 CTC) ou serveur compatible
   OpenAI (`POST /v1/audio/transcriptions`).
 - **Accélération matérielle** : DirectML sous Windows, WebGPU sous Linux,
   CoreML sous macOS, avec repli automatique sur le CPU.
 - **Historique** : audio, texte original, texte corrigé, statut et recherche.
-- **Export MMS-1B-all** au format TSV, avec copie des audios et fichier
+- **Export du dataset** au format TSV, avec copie des audios et fichier
   récapitulatif.
+- **Mode Labo** (développeur, masqué par défaut) : transcription de dossiers
+  entiers par lots, correction en série et export du lot.
 - **Interface** claire/sombre/système, icône de notification, fermeture en
   arrière-plan et instance unique.
 - **Mises à jour signées** et fenêtre « Nouveautés » affichée une fois par
@@ -81,18 +83,18 @@ ou configurer un serveur avant de pouvoir transcrire (voir ci-dessous).
 4. Dans **Nouveau**, enregistre avec le bouton ou le raccourci global, ou
    dépose un fichier audio.
 5. Corrige la transcription dans **Historique**.
-6. Exporte le dataset MMS depuis **Historique**.
+6. Exporte le dataset depuis **Historique**.
 
 ## Les moteurs
 
 ### Modèle local ONNX
 
-Le moteur local exécute un modèle wav2vec2/MMS exporté en ONNX, sans Python ni
-serveur. Un modèle est un sous-dossier du dossier `models/` de l'application et
+Le moteur local exécute un modèle wav2vec2 (CTC) exporté en ONNX, sans Python ni
+serveur. Pour correctement fonctionner, un modèle est un sous-dossier du dossier `models/` de l'application et
 doit contenir :
 
 ```text
-mms-fmp/
+mon-modele/
 ├── model.onnx
 ├── model.onnx.data   # optionnel, pour les modèles à poids externes
 ├── vocab.json
@@ -100,7 +102,7 @@ mms-fmp/
 ```
 
 Ces fichiers sont produits par `export_onnx.py`, le script d'export
-wav2vec2/MMS vers ONNX.
+wav2vec2 (CTC) vers ONNX.
 
 À l'import, deux modes sont proposés :
 
@@ -124,8 +126,12 @@ compatible OpenAI. Champs configurables :
   confiance) ;
 - timeouts de test et de transcription.
 
-L'audio est converti en WAV 16 kHz mono avant l'envoi. Un bouton de test permet
-de vérifier la connexion.
+L'audio est converti en WAV 16 kHz mono avant l'envoi. Pour le moteur local,
+cette conversion se fait en Rust quand le format s'y prête (WAV, MP3, FLAC, OGG,
+M4A, AIFF) : le fichier part tel quel et n'est jamais rééchantillonné dans la
+WebView. Les autres formats (WebM/Opus du micro) passent par le décodage Web
+Audio, avec repli automatique si le décodage natif échoue. Un bouton de test
+permet de vérifier la connexion.
 
 ### Accélération matérielle
 
@@ -163,23 +169,63 @@ serveurs, choix du mode GPU/CPU et réglage des threads.
 - raccourci global ;
 - durée minimale d'enregistrement et taille maximale des fichiers ;
 - découpage des longs audios et timeouts serveur ;
-- langue ISO 639-3 et locuteur pour l'export MMS ;
+- langue ISO 639-3 et locuteur pour l'export du dataset ;
 - limite d'entrées chargées dans l'historique ;
 - thème, comportement en arrière-plan, micro et mises à jour ;
-- réouverture de la fenêtre « Nouveautés ».
+- réouverture de la fenêtre « Nouveautés » ;
+- rappel : la taille et la position de la fenêtre sont mémorisées d'un
+  lancement à l'autre (taille minimale 860 × 560, adaptée au Labo) ;
+- section **Avancé** : interrupteur du mode développeur (Labo).
 
-## Export MMS
+### Labo
 
-L'export crée un dossier daté :
+Affiché uniquement quand **Paramètres → Avancé → Mode développeur (Labo)** est
+activé. Chaque lot est un dossier de fichiers audio transcrits un par un, avec
+correction en série, actions groupées et export. Les résultats du Labo
+n'alimentent pas l'historique.
+
+Les lots sont listés dans la colonne de gauche, sous les routes : un clic ouvre
+le lot dans le Labo, le bouton **+** en crée un. Chaque ligne résume l'état du
+lot (« en cours… », « N en attente », « N échec(s) », « x/y corrigés »).
+
+Dans l'éditeur, **Ctrl+Entrée** enregistre et passe au fichier suivant,
+**Alt+↑/↓** change de fichier, **Espace** lance ou arrête la lecture, et
+« Sauter les corrigés » évite de repasser sur ce qui est déjà fait. Une
+correction non enregistrée est écrite automatiquement quand on change de
+fichier.
+
+Les formats WAV, MP3, FLAC, OGG/Vorbis, M4A/AAC et AIFF sont décodés
+nativement (Rust), y compris à l'import d'un fichier : l'audio est transmis
+brut puis rééchantillonné côté Rust, sans les tampons float32 du navigateur, ce
+qui garde l'interface fluide même sur des audios de plusieurs heures. Le morceau en
+cours s'affiche pendant la transcription, et l'export montre sa progression
+fichier par fichier, avec un bouton **Ouvrir le dossier** à la fin.
+
+Désactiver le mode masque la page sans supprimer les lots ; un bouton dédié
+permet d'effacer les données du Labo.
+
+Le mode développeur applique aussi l'ambiance **Night Lab** à toute
+l'application : palette nocturne, rideau de transition, titre de fenêtre
+« Njū' — Labo ». L'interrupteur **Paramètres → Avancé → Ambiance Night Lab**
+permet de la couper : l'application reprend alors son thème normal (clair ou
+sombre, au choix) et le Labo reste pleinement utilisable.
+
+## Export du dataset
+
+L'export crée un dossier daté dans le dossier choisi :
 
 ```text
-export_mms_2026-11-12_16-30-00/
+export_2026-11-12_16-30-00/
 ├── dataset.tsv
 ├── README.md
 └── audio/
-    ├── <id>.wav
+    ├── 000001_<nom d'origine>.wav
     └── ...
 ```
+
+Les audios sont copiés à plat, préfixés par un numéro : deux fichiers de même
+nom ne s'écrasent plus et les chemins restent courts (limite MAX_PATH sous
+Windows).
 
 `dataset.tsv` contient les colonnes suivantes :
 
@@ -211,7 +257,9 @@ On y trouve :
 
 - `models/` : modèles ONNX importés ;
 - `history/index.json` : métadonnées de l'historique ;
-- `history/audio/` : fichiers audio des transcriptions.
+- `history/audio/` : fichiers audio des transcriptions ;
+- `batch/batch.db` : lots du mode Labo (SQLite), ouverts uniquement à la
+  première utilisation du Labo.
 
 Les réglages sont conservés dans le stockage local de la WebView. L'application
 ne contient aucune télémétrie. En mode local, aucun audio ne quitte la machine.
@@ -259,16 +307,35 @@ bun run build:mac      # macOS : .app + .dmg + .pkg (macOS uniquement)
 
 ```text
 src/                    interface SvelteKit
-├── routes/             Nouveau, Historique, Modèles, Paramètres
-└── lib/                moteurs, réglages, thème, changelog
+├── routes/             Nouveau, Historique, Modèles, Paramètres, Labo
+└── lib/                moteurs, réglages, thème, lots, changelog
 src-tauri/
-├── src/                local, server, history, ctc, options, fsops
+├── src/                local, server, history, batch, dataset, ctc, options, fsops
 ├── build.rs            staging ONNX Runtime + execution providers
 └── tauri.conf.json     configuration Tauri
 scripts/
 └── make-macos-pkg.sh   fabrication du .pkg macOS
 .github/workflows/      CI et release
 ```
+
+Le thème est volontairement appliqué en deux temps, sans état partagé :
+
+1. le script de `src/app.html` pose `class="dark"`, `data-palette` et
+   `data-mode="labo"` avant la première peinture (aucun flash clair, aucune
+   frame dans le mauvais habillage) ;
+2. `src/lib/theme.svelte.ts` (clair/sombre, clé `nju-theme` ; palette,
+   clé `nju-palette`) et `src/lib/labo.svelte.ts` (ambiance, lue dans
+   `nju-settings`) reprennent la main après le montage et resynchronisent le
+   DOM.
+
+Les sept palettes (`src/lib/themes.ts`) ne changent que la couleur d'accent :
+les fonds et les contrastes restent ceux du thème clair ou sombre. Le
+sélecteur est dans le bas du menu de gauche, donc visible sur toutes les
+pages, et repris dans Paramètres → Interface.
+
+La duplication est assumée : la couche 1 ne peut pas importer de module Svelte
+(elle s'exécute avant le bundle). Toute modification du calcul d'ambiance doit
+donc être répercutée dans les deux fichiers.
 
 ## Dépannage
 

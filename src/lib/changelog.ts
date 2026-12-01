@@ -6,6 +6,10 @@
  * (`package.json` / `tauri.conf.json`). Les sections affichées sont celles
  * qui intéressent l'utilisateur ; les détails internes restent dans les
  * commits et les notes de release.
+ *
+ * Style : quelques points par version, une ligne courte par idée, sans
+ * jargon. C'est ce que la plupart des gens liront — pas la peine d'en dire
+ * plus.
  */
 export type ChangelogSection = {
   title: string;
@@ -21,36 +25,42 @@ export type ChangelogRelease = {
 
 export const RELEASES: ChangelogRelease[] = [
   {
+    version: "0.3.0",
+    date: "2026-12-01",
+    sections: [
+      {
+        title: "Ajouté",
+        items: [
+          "Le Labo : tout un dossier d'un coup (Paramètres → Avancé pour l'activer).",
+          "Lots dans le menu de gauche, export en un clic, aussi depuis l'historique.",
+          "Les gros fichiers passent directement : plus d'attente à l'import.",
+          "Sept couleurs de thème, à choisir dans le menu de gauche.",
+        ],
+      },
+      {
+        title: "Corrigé",
+        items: [
+          "Accents identiques partout, export sans mélange de fichiers, son sans clics.",
+          "La fenêtre se rouvre où tu l'avais laissée.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.2.2",
     date: "2026-11-12",
     sections: [
       {
         title: "Ajouté",
         items: [
-          "Fenêtre « Nouveautés » affichée une fois après chaque mise à jour, avec accès manuel depuis les Paramètres.",
-          "Support du GPU DirectML sous Windows, avec repli automatique sur le processeur si le GPU ou le pilote n'est pas compatible.",
-          "Détection automatique des microphones branchés ou débranchés, avec bouton Actualiser et réacquisition du flux avant chaque enregistrement.",
-          "Mode sombre complet : notifications, page Modèles et affichage sans flash clair au lancement.",
-          "Blocage des raccourcis de rechargement (F5, Ctrl+R) en version installée, sans affecter le copier/coller ni la saisie.",
+          "Fenêtre « Nouveautés », carte graphique sous Windows, mode sombre terminé.",
+          "Micros branchés ou débranchés détectés tout de suite.",
         ],
       },
       {
         title: "Corrigé",
         items: [
-          "Le rechargement de l'interface ne décharge plus le modèle local.",
-          "Les interrupteurs des Paramètres sont de nouveau visibles et animés, en clair comme en sombre.",
-          "Le sélecteur de microphone ne déborde plus et le bouton Actualiser ne saute plus pendant le chargement.",
-          "Le statut du modèle et l'emplacement du bouton Annuler restent stables pendant l'enregistrement.",
-          "Les badges de la page Modèles sont lisibles dans les deux thèmes.",
-          "Correction du démarrage sous Linux (pile non exécutable et renderer WebKitGTK).",
-        ],
-      },
-      {
-        title: "Modifié",
-        items: [
-          "ONNX Runtime Windows embarque désormais DirectML 1.15.4 pour les GPU compatibles DirectX 12.",
-          "Les réglages de périphérique et de threads ne rechargent plus le modèle inutilement.",
-          "Libellés de statut en français et mise en page harmonisée.",
+          "Recharger l'interface ne fait plus perdre le modèle ; interrupteurs, badges et boutons restent en place.",
         ],
       },
     ],
