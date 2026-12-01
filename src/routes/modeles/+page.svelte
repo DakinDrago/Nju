@@ -207,9 +207,14 @@
       <p class="mt-1 text-xs text-amber-600 dark:text-amber-400">{engines.deviceNotice}</p>
     {:else if !engines.caps.gpu}
       <p class="mt-1 text-xs text-muted-foreground">
-        GPU indisponible : {engines.caps.gpuReason ?? "aucun GPU compatible détecté."}
-        Le CPU reste disponible.
+        Pas d'accélération graphique sur cet ordinateur : la transcription utilise le processeur.
       </p>
+      <details class="mt-1 text-xs text-muted-foreground">
+        <summary class="cursor-pointer select-none">Détails techniques</summary>
+        <p class="mt-1 break-words opacity-80">
+          {engines.caps.gpuReason ?? "aucun GPU compatible détecté."}
+        </p>
+      </details>
     {/if}
 
     <div class="space-y-3">

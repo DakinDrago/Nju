@@ -2,6 +2,8 @@
 //! raccourci global (hotkey) et comportement à la fermeture (rester en fond ou quitter).
 
 use std::sync::Mutex;
+#[cfg(target_os = "windows")]
+use std::sync::OnceLock;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -124,8 +126,15 @@ pub struct Capabilities {
     pub gpu: bool,
     /// Raison lisible quand `gpu == false` (affichée par l'interface).
     pub gpu_reason: Option<String>,
+    /// Windows : index de l'adaptateur DirectML retenu par la sonde.
+    pub gpu_adapter: Option<i32>,
     pub platform: String,
 }
+
+/// Nombre d'adaptateurs DirectX essayés par la sonde. Un portable hybride
+/// en expose deux (iGPU + dGPU) ; on garde de la marge.
+#[cfg(target_os = "windows")]
+const DML_ADAPTERS: i32 = 4;
 
 /// Windows : enregistrer l'EP DirectML est une sonde complète.
 ///
@@ -133,16 +142,47 @@ pub struct Capabilities {
 /// chargée : il renvoie `true` même si `DirectML.dll` est absente/trop
 /// ancienne ou si aucun GPU DirectX 12 n'est utilisable. L'enregistrement,
 /// lui, force ORT à créer l'adaptateur DXCore, le device D3D12 puis le
-/// device DirectML (`DMLCreateDevice1`, feature level 5.0) : toutes les
-/// causes d'échec réelles sont donc couvertes (DXCore/D3D12/DirectML).
+/// device DirectML (`DMLCreateDevice1`, feature level 5.0).
+///
+/// Les adaptateurs sont essayés un par un : sur un portable hybride, celui
+/// choisi par défaut peut être une carte sans Shader Model 6.0 (DirectML
+/// refuse alors avec `DXGI_ERROR_UNSUPPORTED`) alors que l'autre carte
+/// fonctionne. Le premier qui démarre servira aussi aux sessions
+/// d'inférence (`local::make_session`), pour ne pas retomber sur CPU.
 #[cfg(target_os = "windows")]
-fn probe_directml() -> Result<(), String> {
-    let builder =
-        ort::session::Session::builder().map_err(|e| format!("ONNX Runtime indisponible : {e}"))?;
-    builder
-        .with_execution_providers([ort::ep::DirectML::default().build().error_on_failure()])
-        .map_err(|e| directml_reason(&e.to_string()))?;
-    Ok(())
+fn probe_directml() -> Result<i32, String> {
+    let mut first_err: Option<String> = None;
+    for device_id in 0..DML_ADAPTERS {
+        let builder = ort::session::Session::builder()
+            .map_err(|e| format!("ONNX Runtime indisponible : {e}"))?;
+        let attempt = builder.with_execution_providers([ort::ep::DirectML::default()
+            .with_device_id(device_id)
+            .build()
+            .error_on_failure()]);
+        match attempt {
+            Ok(_) => return Ok(device_id),
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(e.to_string());
+                }
+            }
+        }
+    }
+    Err(first_err.unwrap_or_else(|| "Aucun adaptateur DirectML n'a démarré.".to_string()))
+}
+
+/// Sonde exécutée une seule fois par lancement : les créations de device
+/// DirectML sont coûteuses et échouent bruyamment sur les cartes refusées.
+#[cfg(target_os = "windows")]
+fn directml_probe() -> &'static Result<i32, String> {
+    static PROBE: OnceLock<Result<i32, String>> = OnceLock::new();
+    PROBE.get_or_init(probe_directml)
+}
+
+/// Index de l'adaptateur DirectML retenu, utilisé par `local::make_session`.
+#[cfg(target_os = "windows")]
+pub fn directml_device_id() -> Option<i32> {
+    directml_probe().as_ref().ok().copied()
 }
 
 #[cfg(target_os = "windows")]
@@ -165,7 +205,7 @@ fn directml_reason(detail: &str) -> String {
     } else {
         "DirectML n'a pas pu démarrer sur cet ordinateur."
     };
-    let why: String = detail.chars().take(160).collect();
+    let why: String = detail.chars().take(420).collect();
     format!("{hint} Détail : {why}")
 }
 
@@ -174,6 +214,7 @@ pub async fn get_capabilities() -> Result<Capabilities, String> {
     let mut caps = Capabilities {
         gpu: false,
         gpu_reason: None,
+        gpu_adapter: None,
         platform: std::env::consts::OS.to_string(),
     };
 
@@ -186,9 +227,12 @@ pub async fn get_capabilities() -> Result<Capabilities, String> {
     // EP natif par OS : le `cfg` garde la compilation par target, la sonde
     // vérifie la lib réellement chargée (et, pour DirectML, le GPU).
     #[cfg(target_os = "windows")]
-    match probe_directml() {
-        Ok(()) => caps.gpu = true,
-        Err(reason) => caps.gpu_reason = Some(reason),
+    match directml_probe() {
+        Ok(device_id) => {
+            caps.gpu = true;
+            caps.gpu_adapter = Some(*device_id);
+        }
+        Err(reason) => caps.gpu_reason = Some(directml_reason(reason)),
     }
     #[cfg(target_os = "linux")]
     if ort::ep::WebGPU::default().is_available().unwrap_or(false) {

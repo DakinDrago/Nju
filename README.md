@@ -142,8 +142,12 @@ Dans **Modèles**, le mode de calcul se règle sur **Auto**, **GPU** ou **CPU** 
 - **CPU** fonctionne sur tous les ordinateurs et permet de régler le nombre de
   threads.
 
-Si aucun GPU compatible n'est détecté, l'application indique la raison et
-continue en CPU.
+Sous Windows, l'application essaie chaque carte graphique du poste : sur un
+portable hybride (iGPU + carte dédiée), une carte trop ancienne pour DirectML
+(absence de Shader Model 6.0) est ignorée au profit de celle qui fonctionne,
+et c'est elle qui sert ensuite à l'inférence. Si aucune ne convient,
+l'application indique la raison (derrière « Détails techniques ») et continue
+en CPU.
 
 ## Les écrans
 

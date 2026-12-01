@@ -128,7 +128,7 @@ class EngineStore {
     // Si le mode sauvegardé n'est plus possible dans ce build, retour à Auto.
     if (this.device === "gpu" && !this.caps.gpu) {
       this.device = "auto";
-      this.deviceNotice = this.caps.gpuReason ?? "GPU indisponible sur cet ordinateur.";
+      this.deviceNotice = this.caps.gpuReason?.split(" Détail :")[0] ?? "GPU indisponible sur cet ordinateur.";
       this.save();
     }
 
@@ -227,7 +227,7 @@ class EngineStore {
   /** « auto » : GPU si disponible, sinon CPU ; « gpu » : GPU requis ; « cpu » : CPU imposé. Recharge le modèle local actif. */
   async setDevice(device: Device) {
     if (device === "gpu" && !this.caps.gpu) {
-      this.deviceNotice = this.caps.gpuReason ?? "GPU indisponible sur cet ordinateur.";
+      this.deviceNotice = this.caps.gpuReason?.split(" Détail :")[0] ?? "GPU indisponible sur cet ordinateur.";
       return;
     }
     const prev = this.device;

@@ -25,6 +25,19 @@ export type ChangelogRelease = {
 
 export const RELEASES: ChangelogRelease[] = [
   {
+    version: "0.3.1",
+    date: "2026-12-01",
+    sections: [
+      {
+        title: "Corrigé",
+        items: [
+          "Sur un portable à deux cartes, le calcul choisit celle qui sait accélérer.",
+          "Message clair quand la carte graphique ne peut pas servir, avec le détail sur demande.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.3.0",
     date: "2026-12-01",
     sections: [

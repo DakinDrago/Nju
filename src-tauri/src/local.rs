@@ -245,13 +245,16 @@ fn make_session(
     if mode == "auto" || mode == "gpu" {
         #[cfg(target_os = "windows")]
         {
+            // Adaptateur retenu par la sonde : sur un portable hybride, la
+            // carte choisie par défaut peut être refusée par DirectML alors
+            // que l'autre fonctionne (voir options::probe_directml).
+            let mut dml = ort::ep::DirectML::default();
+            if let Some(device_id) = crate::options::directml_device_id() {
+                dml = dml.with_device_id(device_id);
+            }
             let attempt = Session::builder()
                 .and_then(|b| Ok(apply_threads(b, threads)?))
-                .and_then(|b| {
-                    Ok(b.with_execution_providers([ort::ep::DirectML::default()
-                        .build()
-                        .error_on_failure()])?)
-                })
+                .and_then(|b| Ok(b.with_execution_providers([dml.build().error_on_failure()])?))
                 .and_then(|mut b| b.commit_from_file(path));
             match attempt {
                 Ok(session) => return Ok((session, "GPU".to_string())),
