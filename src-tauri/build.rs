@@ -24,6 +24,10 @@ fn main() {
 ///   depuis le `libonnxruntime.a` statique de l'overlay (EP compilé dedans) ;
 /// - macOS : tgz MS officiel (EP natif déjà inclus, vérifié dans la dylib).
 ///
+/// Windows : le `.nupkg` DirectML est servi par NuGet (flat container) ;
+/// l'ancienne URL GitHub des releases répond 404, ce qui laissait le build
+/// sans DLL et rendait le moteur local indisponible.
+///
 /// Chaque OS embarque son EP natif.
 type OrtDist = (
     &'static str,         // URL de l'archive
@@ -41,8 +45,8 @@ fn ort_dists() -> Option<Vec<OrtDist>> {
         // (ORT exige DML_FEATURE_LEVEL_5_0, apparu dans DirectML 1.8).
         "x86_64-pc-windows-msvc" => Some(vec![
             (
-                "https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/Microsoft.ML.OnnxRuntime.DirectML.1.22.0.nupkg",
-                "b38d92c31d202d1dc772af9416fe30b6abae8527651e742c380c2d131e5f1817",
+                "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/1.22.0/microsoft.ml.onnxruntime.directml.1.22.0.nupkg",
+                "29f9872d786236b79aa83f94482f3a17c14297e4833768d6d0ed4883ee732e60",
                 "zip",
                 Some("runtimes/win-x64/"),
             ),
@@ -55,8 +59,8 @@ fn ort_dists() -> Option<Vec<OrtDist>> {
         ]),
         "aarch64-pc-windows-msvc" => Some(vec![
             (
-                "https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/Microsoft.ML.OnnxRuntime.DirectML.1.22.0.nupkg",
-                "b38d92c31d202d1dc772af9416fe30b6abae8527651e742c380c2d131e5f1817",
+                "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/1.22.0/microsoft.ml.onnxruntime.directml.1.22.0.nupkg",
+                "29f9872d786236b79aa83f94482f3a17c14297e4833768d6d0ed4883ee732e60",
                 "zip",
                 Some("runtimes/win-arm64/"),
             ),
@@ -155,8 +159,8 @@ fn staging_recipe() -> &'static str {
     match target.as_str() {
         // v3 : pile non exécutable garantie (-z noexecstack + patch ELF PF_X).
         "x86_64-unknown-linux-gnu" => "relink-webgpu-v3",
-        // v1 : ajout de DirectML.dll 1.15.4 (DLL système trop ancienne sur Win10).
-        "x86_64-pc-windows-msvc" | "aarch64-pc-windows-msvc" => "v1-directml",
+        // v2 : nupkg ORT servi par NuGet (l'URL GitHub répond 404).
+        "x86_64-pc-windows-msvc" | "aarch64-pc-windows-msvc" => "v2-nuget",
         _ => "v0",
     }
 }
