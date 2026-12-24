@@ -264,9 +264,15 @@ On y trouve :
 - `history/audio/` : fichiers audio des transcriptions ;
 - `batch/batch.db` : lots du mode Labo (SQLite), ouverts uniquement à la
   première utilisation du Labo.
+- `storage-snapshot.json` : copie des réglages du `localStorage` (préparation
+  à un changement d'`identifier` Tauri).
 
-Les réglages sont conservés dans le stockage local de la WebView. L'application
-ne contient aucune télémétrie. En mode local, aucun audio ne quitte la machine.
+Les réglages sont conservés dans le stockage local de la WebView, à l'exception
+des clés API des serveurs : elles sont confiées au trousseau de l'OS (Windows
+Credential Manager, Keychain macOS, Secret Service Linux) et relues au
+démarrage. L'acceptation des certificats auto-signés (« insecure ») n'est
+valable que pour la session en cours. L'application ne contient aucune
+télémétrie. En mode local, aucun audio ne quitte la machine.
 En mode serveur, l'audio est envoyé au serveur configuré, et à lui seul.
 
 ## Développement

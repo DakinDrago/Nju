@@ -77,12 +77,12 @@
     showForm = true;
   }
 
-  function submit() {
+  async function submit() {
     if (!form.name.trim()) return (error = "Donne un nom au serveur.");
     if (!/^https?:\/\/.+/.test(form.url.trim())) return (error = "L'URL doit commencer par http:// ou https://");
     const data = { ...form, name: form.name.trim(), url: form.url.trim() };
-    if (editingId) engines.update(editingId, data);
-    else engines.add(data);
+    if (editingId) await engines.update(editingId, data);
+    else await engines.add(data);
     showForm = false;
   }
 
@@ -326,6 +326,12 @@
     </Button>
   </div>
 
+  {#if engines.secretsNotice}
+    <p class="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+      {engines.secretsNotice}
+    </p>
+  {/if}
+
   {#if showForm}
     <Card class="mt-6">
       <CardHeader>
@@ -366,7 +372,10 @@
               </summary>
               <div class="mt-3 flex items-start gap-2">
                 <input type="checkbox" bind:checked={form.insecure} id="insecure" class="mt-0.5" />
-                <label for="insecure" class="text-xs">Accepter les certificats auto-signés (déconseillé hors réseau de confiance)</label>
+                <div>
+                  <label for="insecure" class="text-xs">Accepter les certificats auto-signés (déconseillé hors réseau de confiance)</label>
+                  <p class="mt-1 text-xs text-muted-foreground">Valable uniquement pour cette session : jamais mémorisé.</p>
+                </div>
               </div>
             </details>
 
@@ -451,7 +460,7 @@
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Annuler</AlertDialogCancel>
-                  <AlertDialogAction onclick={() => engines.remove(s.id)}>Supprimer</AlertDialogAction>
+                  <AlertDialogAction onclick={() => void engines.remove(s.id)}>Supprimer</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>

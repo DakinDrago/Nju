@@ -1,4 +1,5 @@
 import { isPaletteId, type PaletteId, DEFAULT_PALETTE } from "./themes";
+import { persistStorageSnapshot } from "./storage-snapshot";
 
 export type Theme = "light" | "dark" | "system";
 
@@ -28,6 +29,7 @@ class ThemeStore {
     try {
       localStorage.setItem(KEY, mode);
     } catch {}
+    persistStorageSnapshot();
     this.apply();
   }
 
@@ -36,6 +38,7 @@ class ThemeStore {
     try {
       localStorage.setItem(PALETTE_KEY, palette);
     } catch {}
+    persistStorageSnapshot();
     this.applyPalette();
   }
 

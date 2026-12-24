@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { persistStorageSnapshot } from "./storage-snapshot";
 
 export type Settings = {
   /** Copie auto de la transcription dans le presse-papiers */
@@ -65,7 +66,7 @@ function sanitizeNumber(v: unknown, fallback: number, min: number, max: number):
 function sanitize(saved: Partial<Settings>): Settings {
   return {
     copyAuto: typeof saved.copyAuto === "boolean" ? saved.copyAuto : defaults.copyAuto,
-    maxFileMB: sanitizeNumber(saved.maxFileMB, defaults.maxFileMB, 10, 2000),
+    maxFileMB: sanitizeNumber(saved.maxFileMB, defaults.maxFileMB, 10, 512),
     minRecordSec: sanitizeNumber(saved.minRecordSec, defaults.minRecordSec, 0.1, 5),
     correctedOnly: typeof saved.correctedOnly === "boolean" ? saved.correctedOnly : defaults.correctedOnly,
     language:
@@ -131,6 +132,7 @@ class SettingsStore {
     try {
       localStorage.setItem(KEY, JSON.stringify(this.data));
     } catch {}
+    persistStorageSnapshot();
   }
 
   reset() {
@@ -138,6 +140,7 @@ class SettingsStore {
     try {
       localStorage.setItem(KEY, JSON.stringify(this.data));
     } catch {}
+    persistStorageSnapshot();
     void this.applyNative();
   }
 }

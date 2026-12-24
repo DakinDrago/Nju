@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 use crate::dataset::{self, ExportEntry, ExportOptions, ExportSummary, nfc};
 
@@ -103,11 +103,9 @@ fn safe_relative(rel: &str) -> Result<PathBuf, String> {
 
 impl HistoryState {
     fn new(app: &AppHandle) -> Result<Self, String> {
-        let base_dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|e| e.to_string())?
-            .join("history");
+        // Nom de dossier figé (voir `paths::data_dir`) : survivra à un
+        // changement d'`identifier` Tauri sans déplacer l'historique.
+        let base_dir = crate::paths::data_dir(app)?.join("history");
         let audio_dir = base_dir.join("audio");
         fs::create_dir_all(&audio_dir)
             .map_err(|e| format!("Impossible de créer {} : {e}", audio_dir.display()))?;

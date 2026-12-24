@@ -10,6 +10,7 @@ mod history;
 mod local;
 mod options;
 mod paths;
+mod secrets;
 mod server;
 
 /// Raccourci global par défaut : Ctrl+Maj+Espace = démarrer/arrêter la
@@ -293,7 +294,11 @@ pub fn run() {
             batch::batch_export,
             options::set_hotkey,
             options::set_run_in_background,
-            options::get_capabilities
+            options::get_capabilities,
+            secrets::load_api_keys,
+            secrets::save_api_key,
+            secrets::delete_api_key,
+            paths::save_storage_snapshot
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

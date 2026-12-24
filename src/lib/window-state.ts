@@ -1,5 +1,6 @@
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { persistStorageSnapshot } from "./storage-snapshot";
 
 /** Géométrie mémorisée de la fenêtre principale (taille physique + position). */
 const KEY = "nju-window-geometry";
@@ -59,6 +60,8 @@ export async function trackWindowGeometry(): Promise<() => void> {
         KEY,
         JSON.stringify({ width: size.width, height: size.height, x: position.x, y: position.y }),
       );
+      // La géométrie change souvent : `persistStorageSnapshot` est débouncé.
+      persistStorageSnapshot();
     } catch {
       // Fenêtre déjà détruite : rien à enregistrer.
     }

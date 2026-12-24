@@ -186,7 +186,7 @@
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Annuler</AlertDialogCancel>
-                  <AlertDialogAction onclick={() => remove(job.id)}>Supprimer</AlertDialogAction>
+                  <AlertDialogAction onclick={() => void remove(job.id)}>Supprimer</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>

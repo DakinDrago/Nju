@@ -15,7 +15,7 @@ use ort::{
     value::Tensor,
 };
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::audio_import;
 use crate::ctc::{self, Meta};
@@ -65,11 +65,9 @@ pub struct LocalModelInfo {
 }
 
 fn models_root(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("models");
+    // Nom de dossier figé (voir `paths::data_dir`) : survivra à un
+    // changement d'`identifier` Tauri sans déplacer les modèles.
+    let dir = crate::paths::data_dir(app)?.join("models");
     fs::create_dir_all(&dir).map_err(|e| format!("Impossible de créer {} : {e}", dir.display()))?;
     Ok(dir)
 }
@@ -559,6 +557,9 @@ pub async fn transcribe_local(
     chunk_secs: Option<f32>,
     extension: Option<String>,
 ) -> Result<LocalTranscript, String> {
+    // Refus avant décodage : la chaîne base64 elle-même peut peser des Go.
+    audio_import::check_audio_b64_len(&audio_b64)?;
+
     // Décodage base64 dans le thread bloquant : un gros fichier ne monopolise
     // pas un worker du runtime async.
     let bytes = tauri::async_runtime::spawn_blocking(move || {
@@ -585,13 +586,74 @@ pub async fn transcribe_local(
         (decoded.wav, decoded.duration_sec)
     } else {
         // WAV 16 kHz mono produit par la WebView (micro, Opus, WebM…).
-        let data_len = bytes.len().saturating_sub(44);
-        let duration = data_len as f32 / 2.0 / audio_import::TARGET_RATE as f32;
-        (bytes, duration)
+        // On le relit avec le même analyseur que le moteur pour valider
+        // l'en-tête et mesurer la durée réelle : le bloc `data` n'est pas
+        // toujours à 44 octets (extension, blocs supplémentaires…).
+        let (bytes, duration_sec) = tauri::async_runtime::spawn_blocking(move || {
+            let duration_sec = wav_duration_sec(&bytes)?;
+            Ok::<(Vec<u8>, f32), String>((bytes, duration_sec))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        (bytes, duration_sec)
     };
 
     let text = transcribe_wav(&app, state.inner(), model, wav, chunk_secs).await?;
     Ok(LocalTranscript { text, duration_sec })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WAV PCM 16 bits mono avec un bloc `LIST` avant `data` : l'en-tête
+    /// dépasse 44 octets, ce que l'ancien calcul de durée ignorait.
+    fn wav_avec_bloc_list(samples: usize, rate: u32) -> Vec<u8> {
+        let data_len = (samples * 2) as u32;
+        let list = b"LIST\x04\x00\x00\x00INFO";
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(48 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&rate.to_le_bytes());
+        wav.extend_from_slice(&(rate * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(list);
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.resize(wav.len() + data_len as usize, 0);
+        wav
+    }
+
+    #[test]
+    fn duree_d_un_wav_a_en_tete_non_canonique() {
+        let wav = wav_avec_bloc_list(16_000, 16_000);
+        let duration = wav_duration_sec(&wav).unwrap();
+        assert!((duration - 1.0).abs() < 1e-3, "{duration}");
+        // L'ancien calcul (len - 44) aurait compté les octets du bloc LIST.
+        assert!(duration < 1.02);
+    }
+
+    #[test]
+    fn refuse_un_wav_sans_bloc_data() {
+        assert!(wav_duration_sec(b"RIFF\x04\x00\x00\x00WAVE").is_err());
+    }
+}
+
+/// Valide un WAV produit par la WebView et en renvoie la durée réelle.
+///
+/// Réutilise l'analyseur du moteur : le bloc `data` n'est pas forcément à
+/// l'offset 44 (blocs `LIST`/`fact`, en-tête étendu…).
+fn wav_duration_sec(wav: &[u8]) -> Result<f32, String> {
+    let (samples, rate) = ctc::parse_wav(wav).map_err(|e| format!("AUDIO_DECODE:{e}"))?;
+    if rate == 0 {
+        return Err("AUDIO_DECODE:Fréquence d'échantillonnage nulle".into());
+    }
+    Ok(samples.len() as f32 / rate as f32)
 }
 
 /// Transcrit un WAV déjà décodé (PCM 16 bits mono 16 kHz).

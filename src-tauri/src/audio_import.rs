@@ -28,6 +28,31 @@ pub const TARGET_RATE: u32 = 16_000;
 /// Garde-fou : au-delà de 3 h, le PCM 16 bits pesait ~345 Mo. Refus explicite
 /// plutôt qu'un plantage mémoire.
 const MAX_SECONDS: f64 = 3.0 * 3600.0;
+/// Taille maximale d'un audio traité (garde anti-OOM), alignée sur le Labo.
+pub const MAX_AUDIO_BYTES: u64 = 512 * 1024 * 1024;
+/// Longueur maximale d'une chaîne base64 représentant `MAX_AUDIO_BYTES`
+/// (4 caractères pour 3 octets, arrondi supérieur).
+const MAX_AUDIO_B64_LEN: usize = (MAX_AUDIO_BYTES as usize / 3 + 1) * 4;
+
+fn too_big() -> String {
+    format!(
+        "Fichier audio trop volumineux (max {} Mo).",
+        MAX_AUDIO_BYTES / (1024 * 1024)
+    )
+}
+
+fn b64_length_ok(len: usize) -> bool {
+    len <= MAX_AUDIO_B64_LEN
+}
+
+/// Refuse un audio base64 trop gros AVANT de le décoder : sans cette borne, la
+/// WebView peut envoyer plusieurs Go et faire exploser la mémoire du processus.
+pub fn check_audio_b64_len(audio_b64: &str) -> Result<(), String> {
+    if !b64_length_ok(audio_b64.len()) {
+        return Err(too_big());
+    }
+    Ok(())
+}
 
 /// Audio décodé, prêt pour le moteur local.
 #[derive(Debug)]
@@ -269,6 +294,12 @@ impl MediaSource for MemSource {
 /// Le rééchantillonnage est fait au fil du décodage (sinc fenêtré avec phase
 /// globale) : aucun tampon intermédiaire à la fréquence d'origine.
 pub fn to_wav16k(path: &Path) -> Result<DecodedWav, String> {
+    let size = std::fs::metadata(path)
+        .map_err(|e| format!("Taille de {} : {e}", path.display()))?
+        .len();
+    if size > MAX_AUDIO_BYTES {
+        return Err(too_big());
+    }
     let file = File::open(path).map_err(|e| format!("Ouverture de {} : {e}", path.display()))?;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     decode_to_wav16k(Box::new(file), ext)
@@ -280,6 +311,9 @@ pub fn to_wav16k(path: &Path) -> Result<DecodedWav, String> {
 /// sont pas reconnus. Toute erreur doit être préfixée `AUDIO_DECODE:` par
 /// l'appelant pour déclencher le repli Web Audio.
 pub fn bytes_to_wav16k(bytes: Vec<u8>, ext: &str) -> Result<DecodedWav, String> {
+    if bytes.len() as u64 > MAX_AUDIO_BYTES {
+        return Err(too_big());
+    }
     decode_to_wav16k(Box::new(MemSource(std::io::Cursor::new(bytes))), ext)
 }
 
@@ -615,5 +649,14 @@ mod tests {
     fn refuse_des_octets_illisibles() {
         let err = bytes_to_wav16k(vec![0u8; 512], "wav").unwrap_err();
         assert!(!err.is_empty());
+    }
+
+    #[test]
+    fn borne_la_taille_du_base64_avant_decodage() {
+        // Le seuil est testé sans allouer les 512 Mo : seule la longueur compte.
+        assert!(b64_length_ok(MAX_AUDIO_B64_LEN));
+        assert!(!b64_length_ok(MAX_AUDIO_B64_LEN + 1));
+        assert!(check_audio_b64_len("QUJD").is_ok());
+        assert!(too_big().contains("trop volumineux"));
     }
 }

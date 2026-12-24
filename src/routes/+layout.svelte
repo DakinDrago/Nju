@@ -20,6 +20,7 @@
   import LaboTransition from "$lib/components/LaboTransition.svelte";
   import WhatsNewDialog from "$lib/components/WhatsNewDialog.svelte";
   import { toast } from "svelte-sonner";
+  import { persistStorageSnapshot, flushStorageSnapshot } from "$lib/storage-snapshot";
   import { listen } from "@tauri-apps/api/event";
   import { Mic, Loader2, RefreshCw } from "@lucide/svelte";
 
@@ -58,6 +59,11 @@
     void restoreWindowGeometry();
     let stopGeometry: (() => void) | null = null;
     void trackWindowGeometry().then((stop) => (stopGeometry = stop));
+    // Instantané des réglages (préparation à une migration d'`identifier`) :
+    // écrit le `localStorage` courant dans le dossier de données. Rien ne le
+    // relit encore ; échec silencieux hors Tauri / sans disque (voir
+    // storage-snapshot.ts). Lancé en premier, avant les init() qui écrivent.
+    persistStorageSnapshot();
     // En premier : l'absence de données `nju-*` distingue une installation
     // neuve d'une mise à jour (voir whats-new.svelte.ts).
     void whatsNew.init();
@@ -107,6 +113,9 @@
       unlistenToggle?.();
       stopMicWatch();
       stopGeometry?.();
+      // Dernier instantané avant destruction (le débounce de 300 ms pourrait
+      // ne pas avoir eu lieu) : les réglages de la session restent sauvegardés.
+      flushStorageSnapshot();
       window.removeEventListener("keydown", blockReload, { capture: true });
     };
   });
@@ -119,8 +128,8 @@
 
 <div class="flex h-screen overflow-hidden">
   <Sidebar />
-  <main class="flex min-h-0 flex-1 flex-col overflow-hidden">
-    <header class="flex items-center justify-between px-4 py-3 border-b border-border bg-background/95 backdrop-blur-sm sticky top-0 z-10">
+  <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <header class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border bg-background/95 backdrop-blur-sm sticky top-0 z-10">
       <div class="flex items-center gap-3">
         <h1 class="text-lg font-semibold tracking-tight">Njū'</h1>
         <LaboBadge />

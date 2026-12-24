@@ -1,6 +1,6 @@
 [package]
 name = "to-nju"
-version = "0.3.1"
+version = "0.3.2"
 description = "A speech-to-text app for fe'efe'e"
 authors = ["DakinDrago"]
 edition = "2024"
@@ -43,6 +43,8 @@ uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 # Normalisation Unicode (NFC) des transcriptions, côté Rust.
 unicode-normalization = "0.1"
+# Clés API des serveurs : trousseau de l'OS, jamais le localStorage de la WebView.
+keyring = "4"
 # Mode Labo : lots dans une base SQLite dédiée (SQLite compilé avec le binaire).
 # `collation` : tri naturel des fichiers (voir `batch::natural_cmp`).
 rusqlite = { version = "0.37", features = ["bundled", "collation"] }

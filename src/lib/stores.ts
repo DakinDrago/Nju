@@ -1,5 +1,6 @@
 import { writable, derived, get } from "svelte/store";
 import { browser } from "$app/environment";
+import { persistStorageSnapshot } from "./storage-snapshot";
 
 interface AudioDevice {
   deviceId: string;
@@ -45,6 +46,7 @@ function createMicrophoneStore() {
     selected.set(deviceId);
     if (browser) {
       localStorage.setItem("selected-microphone", deviceId);
+      persistStorageSnapshot();
     }
   }
 

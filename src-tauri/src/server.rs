@@ -8,6 +8,8 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use reqwest::{Client, RequestBuilder, multipart};
 use serde::Deserialize;
 
+use crate::audio_import;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerConfig {
@@ -142,6 +144,8 @@ pub async fn transcribe_server(
     audio_b64: String,
     timeout_secs: Option<u64>,
 ) -> Result<String, String> {
+    // Même garde que le moteur local : la chaîne base64 peut être énorme.
+    audio_import::check_audio_b64_len(&audio_b64)?;
     let audio = STANDARD.decode(audio_b64).map_err(|e| e.to_string())?;
     transcribe_with(&config, audio, timeout_secs.unwrap_or(120)).await
 }

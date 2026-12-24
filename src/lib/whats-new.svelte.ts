@@ -6,6 +6,7 @@ import {
   releasesSince,
   type ChangelogRelease,
 } from "./changelog";
+import { persistStorageSnapshot } from "./storage-snapshot";
 
 const LAST_SEEN_KEY = "nju-last-seen-version";
 
@@ -24,6 +25,7 @@ function writeLastSeen(version: string) {
   } catch {
     /* stockage indisponible : on ne bloque pas l'application */
   }
+  persistStorageSnapshot();
 }
 
 /**

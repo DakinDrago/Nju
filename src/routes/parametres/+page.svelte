@@ -78,7 +78,7 @@
    */
   const numBounds = {
     minRecordSec: { min: 0.1, max: 5, step: 0.1 },
-    maxFileMB: { min: 10, max: 2000, step: 10 },
+    maxFileMB: { min: 10, max: 512, step: 10 },
     chunkSecs: { min: 5, max: 120, step: 1 },
     serverTestTimeout: { min: 1, max: 120, step: 1 },
     serverTranscribeTimeout: { min: 10, max: 1800, step: 10 },

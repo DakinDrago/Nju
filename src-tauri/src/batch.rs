@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::audio_import;
 use crate::dataset::{self, ExportEntry, ExportOptions, ExportSummary, nfc};
@@ -24,8 +24,9 @@ const AUDIO_EXTENSIONS: [&str; 9] = [
 ];
 /// Profondeur maximale du scan récursif (protège des arborescences piégées).
 const MAX_DEPTH: u32 = 32;
-/// Taille maximale d'un audio lu par le Labo (garde anti-OOM).
-const MAX_AUDIO_BYTES: u64 = 512 * 1024 * 1024;
+/// Taille maximale d'un audio lu par le Labo (garde anti-OOM, partagée avec
+/// le décodeur natif).
+const MAX_AUDIO_BYTES: u64 = audio_import::MAX_AUDIO_BYTES;
 /// Version du schéma, suivie par `PRAGMA user_version`.
 /// v1 : lots et items. v2 : `claimed_at` (réservation d'un item par une file).
 const SCHEMA_VERSION: i64 = 2;
@@ -86,11 +87,9 @@ pub struct BatchState {
 impl BatchState {
     /// Prépare le chemin de la base (aucune ouverture, aucun dossier créé ici).
     pub fn new(app: &AppHandle) -> Result<Self, String> {
-        let dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|e| e.to_string())?
-            .join("batch");
+        // Nom de dossier figé (voir `paths::data_dir`) : survivra à un
+        // changement d'`identifier` Tauri sans déplacer la base du Labo.
+        let dir = crate::paths::data_dir(app)?.join("batch");
         Ok(Self {
             db_path: dir.join("batch.db"),
             conn: Mutex::new(None),
@@ -108,10 +107,10 @@ impl BatchState {
         if guard.is_none() {
             *guard = Some(open_db(&self.db_path)?);
         }
-        let conn = guard
-            .as_ref()
-            .expect("connexion initialisée juste au-dessus");
-        f(conn)
+        match guard.as_ref() {
+            Some(conn) => f(conn),
+            None => Err("connexion du Labo non initialisée".to_string()),
+        }
     }
 }
 

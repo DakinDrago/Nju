@@ -38,6 +38,8 @@ export const dotClass: Record<EngineState, string> = {
   unknown: "bg-muted/50",
 };
 
+import { persistStorageSnapshot } from "./storage-snapshot";
+
 const KEY = "nju-engines";
 const LOCAL = "local:";
 
@@ -71,6 +73,8 @@ class EngineStore {
   lastError = $state<Record<string, string>>({});
   /** Explication affichée quand le GPU n'est pas utilisable (sonde ou échec au chargement). */
   deviceNotice = $state<string | null>(null);
+  /** Avertissement affiché si le trousseau de l'OS est indisponible (clés non persistées). */
+  secretsNotice = $state<string | null>(null);
   caps = $state<Capabilities>({ gpu: false, gpuReason: null, platform: "" });
 
   get active(): ActiveEngine | null {
@@ -87,13 +91,22 @@ class EngineStore {
     // utilisateur qui a volontairement supprimé tous ses serveurs : dans ce
     // second cas, on ne recrée pas de serveur par défaut.
     let hasSaved = false;
+    // Anciennes clés en clair (versions ≤ 0.3.1) : migrées vers le trousseau
+    // de l'OS dès que possible, puis effacées du localStorage.
+    const legacy: Array<{ id: string; apiKey: string }> = [];
     try {
       const raw = localStorage.getItem(KEY);
       const saved = raw ? JSON.parse(raw) : null;
       if (saved && typeof saved === "object") {
         hasSaved = true;
         if (saved.servers?.length) {
-          this.servers = saved.servers;
+          this.servers = saved.servers.map((s: ServerEngine) => {
+            const apiKey = typeof s.apiKey === "string" ? s.apiKey : "";
+            if (apiKey) legacy.push({ id: s.id, apiKey });
+            // Ni la clé ni l'acceptation de certificats non vérifiés ne
+            // doivent survivre au redémarrage dans le stockage de la WebView.
+            return { ...s, apiKey: "", insecure: false };
+          });
           this.activeId = saved.activeId ?? saved.servers[0].id;
         }
         if (saved.device && ["auto", "gpu", "cpu"].includes(saved.device)) {
@@ -119,6 +132,12 @@ class EngineStore {
       this.activeId = id;
       this.save();
     }
+
+    // Migre les anciennes clés AVANT de réécrire la configuration assainie :
+    // une clé non migrée reste dans localStorage et sera retentée au prochain
+    // démarrage plutôt que d'être silencieusement perdue.
+    const unmigrated = await this.loadSecrets(legacy);
+    if (hasSaved) this.save(unmigrated);
 
     try {
       this.caps = await invoke<Capabilities>("get_capabilities");
@@ -161,38 +180,100 @@ class EngineStore {
     }
   }
 
-  private save() {
+  private save(keepLegacyIds: string[] = []) {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ servers: this.servers, activeId: this.activeId, device: this.device, cpuThreads: this.cpuThreads, lastError: this.lastError }));
+      // La clé API vit dans le trousseau de l'OS (voir `secrets.rs`), et
+      // « insecure » n'est qu'une dérogation de session : on ne les écrit
+      // jamais sur disque, sauf pour les clés non migrées (on les conserve
+      // alors en clair pour pouvoir réessayer au prochain démarrage).
+      const keep = new Set(keepLegacyIds);
+      const servers = this.servers.map((s) => ({
+        ...s,
+        apiKey: keep.has(s.id) ? s.apiKey : "",
+        insecure: false,
+      }));
+      localStorage.setItem(KEY, JSON.stringify({ servers, activeId: this.activeId, device: this.device, cpuThreads: this.cpuThreads, lastError: this.lastError }));
+      persistStorageSnapshot();
     } catch {}
   }
 
-  add(data: Omit<ServerEngine, "id">) {
+  /** Relit les clés API du trousseau de l'OS et migre les anciennes clés.
+   *  Renvoie les identifiants dont la migration a échoué (à conserver en clair). */
+  private async loadSecrets(legacy: Array<{ id: string; apiKey: string }>): Promise<string[]> {
+    const unmigrated: string[] = [];
+    try {
+      const stored = await invoke<Record<string, string>>("load_api_keys", {
+        serverIds: this.servers.map((s) => s.id),
+      });
+      for (const s of this.servers) s.apiKey = stored[s.id] ?? "";
+    } catch (e) {
+      console.error("Clés API du trousseau illisibles :", e);
+      this.secretsNotice = `Trousseau de l'OS indisponible : les clés API ne seront gardées qu'en mémoire. ${String(e)}`;
+    }
+
+    for (const { id, apiKey } of legacy) {
+      const s = this.servers.find((x) => x.id === id);
+      if (s) s.apiKey = s.apiKey || apiKey;
+      try {
+        await invoke("save_api_key", { serverId: id, apiKey });
+      } catch (e) {
+        console.error("Migration de la clé API impossible :", e);
+        this.secretsNotice = `Clé API non migrée vers le trousseau de l'OS : elle sera perdue au redémarrage. ${String(e)}`;
+        unmigrated.push(id);
+      }
+    }
+    return unmigrated;
+  }
+
+  /** Enregistre la clé dans le trousseau ; en cas d'échec, la garde en mémoire. */
+  private async persistKey(id: string, apiKey: string) {
+    try {
+      await invoke("save_api_key", { serverId: id, apiKey });
+    } catch (e) {
+      console.error("Clé API non enregistrée dans le trousseau :", e);
+      this.secretsNotice = `Clé API non enregistrée dans le trousseau de l'OS : elle sera perdue au redémarrage. ${String(e)}`;
+    }
+  }
+
+  /** Supprime la clé du trousseau quand le serveur est retiré. */
+  private async deleteKey(id: string) {
+    try {
+      await invoke("delete_api_key", { serverId: id });
+    } catch (e) {
+      console.error("Clé API non supprimée du trousseau :", e);
+    }
+  }
+
+  async add(data: Omit<ServerEngine, "id">) {
     const id = newId();
     this.servers.push({ id, ...data });
     if (!this.activeId) this.activeId = id;
     this.save();
+    await this.persistKey(id, data.apiKey);
     this.test(id);
   }
 
-  update(id: string, data: Omit<ServerEngine, "id">) {
+  async update(id: string, data: Omit<ServerEngine, "id">) {
     const i = this.servers.findIndex((s) => s.id === id);
     if (i === -1) return;
     this.servers[i] = { id, ...data };
     this.save();
+    await this.persistKey(id, data.apiKey);
     this.test(id);
   }
 
-  remove(id: string) {
+  async remove(id: string) {
     this.servers = this.servers.filter((s) => s.id !== id);
     delete this.status[id];
     if (this.activeId === id) {
       this.activeId = this.servers[0]?.id ?? (this.locals[0] ? localKey(this.locals[0].id) : null);
       this.save();
+      await this.deleteKey(id);
       // Le moteur actif vient de changer : on teste/charge le nouveau.
       if (this.activeId) this.check(this.activeId);
     } else {
       this.save();
+      await this.deleteKey(id);
     }
   }
 
