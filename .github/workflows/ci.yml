@@ -4,7 +4,11 @@ on:
   push:
     branches: ["**"]
     tags-ignore: ["v*"]
+    paths-ignore:
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
 
 jobs:
   rust:
