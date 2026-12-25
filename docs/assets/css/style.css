@@ -377,3 +377,12 @@ button.nav-link { background: none; border: 0; cursor: pointer; font-family: inh
 .release-meta-header .release-date { display: inline-flex; align-items: center; gap: 0.45rem; line-height: 1; }
 body { -webkit-tap-highlight-color: transparent; }
 .page-container, .app-intro { user-select: auto; }
+
+/* Auteur à côté du nom */
+.brand { display: inline-flex; align-items: baseline; justify-content: center; gap: 0.4rem; white-space: nowrap; }
+.brand-by { font-size: 0.98rem; font-style: italic; color: var(--text-muted); text-decoration: none; }
+.brand-by:hover { color: var(--accent); }
+@media (max-width: 700px) {
+    .brand { width: 100%; }
+    .brand .nav-brand { width: auto; }
+}
