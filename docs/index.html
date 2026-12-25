@@ -1,11 +1,69 @@
 <!DOCTYPE html>
-<html lang="en">
+
+<html data-theme="dark" lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Njū'</title>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta content="Njū' — Transcription audio locale ou par serveur, pensée pour le fe'efe'e (fmp)." data-en="Njū' — Local or server-based audio transcription, designed for Fe'efe'e (fmp)." name="description"/>
+<title data-en="Njū' — Audio transcription for ASR">Njū' — Transcription audio pour ASR</title>
+<link href="assets/css/style.css" rel="stylesheet"/>
+<script src="assets/js/theme.js"></script>
+<script src="assets/js/langue.js"></script>
+<script src="assets/js/fond.js"></script>
+<script src="assets/js/release.js"></script>
 </head>
 <body>
-    
+<header class="floating-header">
+<nav class="nav-bar">
+<a class="nav-brand" href="index.html">Njū'</a>
+<div class="nav-links-container">
+<a class="nav-link" href="pages/telecharger.html"><span lang="fr">Télécharger</span><span lang="en">Download</span></a><a class="nav-link" href="https://github.com/DakinDrago/Nju" rel="noopener noreferrer" target="_blank">GitHub</a>
+<a class="nav-link nav-licence" href="https://github.com/DakinDrago/Nju/blob/main/LICENSE" rel="noopener noreferrer" target="_blank"><span lang="fr">Licence</span><span lang="en">License</span></a>
+<button class="nav-link" id="lang-toggle" type="button">EN</button>
+<button aria-label="Changer de thème" class="theme-toggle-btn" id="theme-toggle">
+<svg class="sun-icon" height="19" viewbox="0 0 24 24" width="19"><circle cx="12" cy="12" r="5"></circle><line x1="12" x2="12" y1="1" y2="3"></line><line x1="12" x2="12" y1="21" y2="23"></line><line x1="4.22" x2="5.64" y1="4.22" y2="5.64"></line><line x1="18.36" x2="19.78" y1="18.36" y2="19.78"></line><line x1="1" x2="3" y1="12" y2="12"></line><line x1="21" x2="23" y1="12" y2="12"></line><line x1="4.22" x2="5.64" y1="19.78" y2="18.36"></line><line x1="18.36" x2="19.78" y1="5.64" y2="4.22"></line></svg>
+<svg class="moon-icon" fill="none" height="19" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="19"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+</button>
+</div>
+</nav>
+</header>
+<main class="page-container">
+<div class="content-wrapper">
+<div class="app-intro">
+<h1 class="app-name">Njū'</h1>
+<p class="app-subtitle"><span lang="fr">Transcription audio locale ou par serveur, pensée pour le fe'efe'e (</span><span lang="en">Local or server-based audio transcription, designed for Fe'efe'e (</span><em>fmp</em>).</p>
+</div>
+<section class="release-card">
+<div class="release-meta-header" data-meta="" hidden="">
+<span class="release-badge-pill"><span aria-hidden="true" class="pulse"></span><span data-version=""></span><span class="latest"><span lang="fr">Dernière</span><span lang="en">Latest</span></span></span>
+<span class="release-date"><svg aria-hidden="true" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="16"><rect height="18" rx="2" width="18" x="3" y="4"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg><span data-date=""></span></span>
+</div>
+<div class="card-divider" data-meta="" hidden=""></div>
+<div class="release-notes-box">
+<h2><span lang="fr">À propos</span><span lang="en">About</span></h2>
+<p><span lang="fr">Enregistre ou importe de l'audio, le transcrit, permet de corriger le texte et exporte un corpus prêt pour l'entraînement d'un modèle ASR. Tout peut fonctionner hors ligne avec un modèle ONNX local ; un serveur compatible OpenAI peut aussi être utilisé.</span><span lang="en">Record or import audio, transcribe it, correct the text and export a corpus ready for training an ASR model. Everything can run offline with a local ONNX model; an OpenAI-compatible server can also be used.</span></p>
+</div>
+<div class="release-actions">
+<a class="action-btn btn-primary" data-linux="pages/telecharger.html#linux" data-main-download="" href="pages/telecharger.html"><span lang="fr">Télécharger</span><span lang="en">Download</span></a>
+<a class="action-btn btn-secondary" href="https://github.com/DakinDrago/Nju" rel="noopener noreferrer" target="_blank">GitHub</a>
+<a class="action-btn btn-secondary" href="https://github.com/DakinDrago/Nju#readme" rel="noopener noreferrer" target="_blank">Documentation</a>
+<a class="action-btn btn-secondary" href="https://github.com/DakinDrago/Nju/blob/main/LICENSE" rel="noopener noreferrer" target="_blank"><span lang="fr">Licence</span><span lang="en">License</span></a>
+</div>
+</section>
+<div class="features-tags">
+<span class="tag-item"><span lang="fr">🎤 Enregistrement micro</span><span lang="en">🎤 Microphone recording</span></span>
+<span class="tag-item"><span lang="fr">📥 Import audio</span><span lang="en">📥 Audio import</span></span>
+<span class="tag-item"><span lang="fr">🧠 Deux moteurs</span><span lang="en">🧠 Two engines</span></span>
+<span class="tag-item"><span lang="fr">⚡ Accélération matérielle</span><span lang="en">⚡ Hardware acceleration</span></span>
+<span class="tag-item"><span lang="fr">📜 Historique</span><span lang="en">📜 History</span></span>
+<span class="tag-item"><span lang="fr">📤 Export TSV</span><span lang="en">📤 TSV export</span></span>
+<span class="tag-item"><span lang="fr">🧪 Mode Labo</span><span lang="en">🧪 Lab mode</span></span>
+<span class="tag-item"><span lang="fr">🎨 Thèmes</span><span lang="en">🎨 Themes</span></span>
+</div>
+</div>
+</main>
+<footer class="app-footer">
+<p><span lang="fr">Njū' par </span><span lang="en">Njū' by </span><a href="https://github.com/DakinDrago" rel="noopener noreferrer" target="_blank">DakinDrago</a><span lang="fr"> · Logiciel libre sous licence GPL-3.0</span><span lang="en"> · Free and open source under GPL-3.0</span></p>
+</footer>
 </body>
 </html>
