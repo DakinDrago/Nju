@@ -6,6 +6,7 @@
   import { Button } from "$lib/components/ui/button";
   import { Textarea } from "$lib/components/ui/textarea";
   import { Switch } from "$lib/components/ui/switch";
+  import Kbd from "$lib/components/app/Kbd.svelte";
   import { formatBytes, formatDuration } from "$lib/labo-format";
   import { toast } from "svelte-sonner";
   import {
@@ -284,30 +285,36 @@
 
 {#if batch.selected}
   {@const item = batch.selected}
-  <div class="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+  <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5">
+    <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="min-w-0">
-        <p class="truncate text-sm font-medium" title={item.relativePath}>{item.relativePath}</p>
-        <p class="text-[11px] text-muted-foreground">
+        <p class="truncate font-mono text-xs text-foreground" title={item.relativePath}>{item.relativePath}</p>
+        <p class="mt-1 font-mono text-[11px] text-muted-foreground">
           {formatDuration(item.durationSec)} · {formatBytes(item.sizeBytes)}
-          {#if item.status === "corrected"} · <span class="text-emerald-600 dark:text-emerald-400">corrigé</span>{/if}
+          {#if item.status === "corrected"} · <span class="text-ok">corrigé</span>{/if}
           {#if item.status === "failed"} · <span class="text-danger">échec</span>{/if}
         </p>
       </div>
       <div class="flex gap-1">
-        <Button size="sm" variant="outline" class="h-7 w-7 p-0" onclick={() => batch.step(-1)} aria-label="Fichier précédent">
-          <SkipBack class="h-3 w-3" />
+        <Button size="sm" variant="outline" class="size-7 p-0" onclick={() => batch.step(-1)} aria-label="Fichier précédent">
+          <SkipBack class="size-3.5" />
         </Button>
-        <Button size="sm" variant="outline" class="h-7 w-7 p-0" onclick={() => batch.step(1)} aria-label="Fichier suivant">
-          <SkipForward class="h-3 w-3" />
+        <Button size="sm" variant="outline" class="size-7 p-0" onclick={() => batch.step(1)} aria-label="Fichier suivant">
+          <SkipForward class="size-3.5" />
         </Button>
       </div>
     </div>
 
-    <div class="min-h-10">
+    <!-- Pupitre de lecture : le lecteur natif garde son fond sombre dans les
+         deux thèmes, on l'assume donc comme une surface « console » graphite. -->
+    <div
+      class={audioUrl
+        ? "rounded-lg border border-[#2b303a] bg-[#15181e] p-2"
+        : "rounded-lg border border-border bg-surface-2/60 p-2"}
+    >
       {#if audioLoading}
-        <p class="flex items-center gap-2 text-xs text-muted-foreground">
-          <Loader2 class="h-3 w-3 animate-spin" /> Chargement de l'audio…
+        <p class="flex h-8 items-center gap-2 px-1 text-xs text-muted-foreground">
+          <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Chargement de l'audio…
         </p>
       {:else if audioUrl}
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
@@ -316,33 +323,34 @@
           controls
           src={audioUrl}
           class="h-9 w-full"
+          style="color-scheme: dark"
           preload="metadata"
         ></audio>
-        <div class="mt-1 flex items-center gap-1">
+        <div class="mt-1.5 flex items-center gap-1">
           <Button
             variant="ghost"
             size="sm"
-            class="h-6 px-1.5"
+            class="h-7 px-2 text-[#d7dbe3] hover:bg-white/10 hover:text-white"
             onclick={() => seek(-3)}
             aria-label="Reculer de 3 secondes"
             title="Reculer de 3 s"
           >
-            <Rewind class="h-3 w-3" />
+            <Rewind class="size-3.5" /> <span class="text-[11px]">3 s</span>
           </Button>
           <Button
             variant="ghost"
             size="sm"
-            class="h-6 px-1.5"
+            class="h-7 px-2 text-[#d7dbe3] hover:bg-white/10 hover:text-white"
             onclick={() => seek(3)}
             aria-label="Avancer de 3 secondes"
             title="Avancer de 3 s"
           >
-            <FastForward class="h-3 w-3" />
+            <FastForward class="size-3.5" /> <span class="text-[11px]">3 s</span>
           </Button>
           <Button
             variant="ghost"
             size="sm"
-            class="h-6 px-1.5 font-mono text-[11px]"
+            class="ml-auto h-7 px-2 font-mono text-[11px] text-[#d7dbe3] hover:bg-white/10 hover:text-white"
             onclick={cycleRate}
             title="Vitesse de lecture"
             aria-label={`Vitesse de lecture ${rate} fois`}
@@ -351,39 +359,49 @@
           </Button>
         </div>
       {:else if audioError}
-        <p class="text-xs text-danger">{audioError}</p>
+        <p class="px-1 py-2 text-xs text-danger">{audioError}</p>
       {/if}
     </div>
 
     {#if item.error}
-      <p class="rounded-md bg-danger/10 px-2 py-1 text-xs text-danger">{item.error}</p>
+      <p class="rounded-lg border border-danger/30 bg-danger/[0.07] px-2.5 py-1.5 text-xs text-danger">
+        {item.error}
+      </p>
     {/if}
 
     {#if item.originalText}
       <div>
-        <p class="text-[11px] font-medium text-muted-foreground">Transcription automatique</p>
-        <p class="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/60 px-2 py-1 text-xs">
+        <p class="mb-1.5 text-xs font-medium text-foreground">Transcription automatique</p>
+        <p class="max-h-40 overflow-y-auto rounded-lg border border-border bg-surface-2/60 px-2.5 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground">
           {item.originalText}
         </p>
       </div>
     {/if}
 
     <div>
-      <p class="mb-1 text-[11px] font-medium text-muted-foreground">Correction</p>
+      <div class="mb-1.5 flex items-center justify-between gap-2">
+        <label for="labo-correction" class="text-xs font-medium text-foreground">Correction</label>
+        {#if dirty}
+          <span class="font-mono text-[10px] text-warn">non enregistrée</span>
+        {/if}
+      </div>
       <Textarea
+        id="labo-correction"
         bind:ref={textareaEl}
         bind:value={edited}
         onkeydown={onKeydown}
         placeholder="Saisir la correction (vide = transcription d'origine)"
-        class="min-h-32 resize-y text-sm"
+        class="min-h-36 resize-y rounded-lg font-serif text-[16px] leading-[1.6]"
       />
     </div>
 
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-      <span>Ctrl+Entrée : enregistrer et suivre</span>
-      <span>Alt+↑/↓ : changer de fichier</span>
-      <span>Espace : lecture</span>
-      <label class="flex items-center gap-1.5">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
+      <span class="inline-flex items-center gap-1.5"><Kbd keys="Ctrl+Enter" /> enregistrer et suivre</span>
+      <span class="inline-flex items-center gap-1.5">
+        <Kbd keys="Alt+ArrowUp" /><Kbd keys="Alt+ArrowDown" /> changer de fichier
+      </span>
+      <span class="inline-flex items-center gap-1.5"><Kbd keys="Space" /> lecture</span>
+      <label class="ml-auto flex items-center gap-1.5">
         <Switch
           id="skip-corrected"
           checked={batch.skipCorrected}
@@ -393,7 +411,7 @@
       </label>
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
       <Button
         size="sm"
         variant="ghost"
@@ -402,11 +420,15 @@
         disabled={saving || !edited}
         title="Vide le champ ; Enregistrer applique le retour à la transcription automatique"
       >
-        <RotateCcw class="mr-1 h-3 w-3" /> Réinitialiser
+        <RotateCcw class="size-3.5" aria-hidden="true" /> Réinitialiser
       </Button>
       <div class="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onclick={() => save(false)} disabled={saving || !dirty}>
-          {#if saving}<Loader2 class="mr-1 h-3 w-3 animate-spin" />{:else}<Save class="mr-1 h-3 w-3" />{/if}
+          {#if saving}
+            <Loader2 class="size-3.5 animate-spin" aria-hidden="true" />
+          {:else}
+            <Save class="size-3.5" aria-hidden="true" />
+          {/if}
           Enregistrer
         </Button>
         <Button size="sm" onclick={() => save(true)} disabled={saving}>

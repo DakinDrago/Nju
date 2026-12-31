@@ -2,21 +2,49 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "$lib/components/ui/card";
   import { Button } from "$lib/components/ui/button";
-  import { Label } from "$lib/components/ui/label";
-  import { Badge } from "$lib/components/ui/badge";
-  import { Separator } from "$lib/components/ui/separator";
-  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { Textarea } from "$lib/components/ui/textarea";
-  import { AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "$lib/components/ui/alert-dialog";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
+  import {
+    AlertDialog,
+    AlertDialogTrigger,
+    AlertDialogContent,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogCancel,
+    AlertDialogAction,
+  } from "$lib/components/ui/alert-dialog";
   import { toast } from "svelte-sonner";
-  import { History, Play, Pause, Edit2, Save, Trash2, Download, FileText, Loader2, X, CheckCircle, Clock, Mic } from "@lucide/svelte";
+  import {
+    History,
+    Save,
+    Trash2,
+    Download,
+    FileText,
+    Loader2,
+    RotateCcw,
+    Mic,
+    Search,
+    CheckCircle2,
+    PencilLine,
+  } from "@lucide/svelte";
   import { cn } from "$lib/utils";
   import { settings } from "$lib/settings.svelte";
   import { nfc } from "$lib/text";
+  import PageHeader from "$lib/components/app/PageHeader.svelte";
+  import Panel from "$lib/components/app/Panel.svelte";
+  import StatusBadge from "$lib/components/app/StatusBadge.svelte";
+  import EmptyState from "$lib/components/app/EmptyState.svelte";
+  import AudioScrubber from "$lib/components/app/AudioScrubber.svelte";
+  import {
+    HISTORY_STATUS_LABEL,
+    HISTORY_STATUS_TONE,
+    type HistoryStatus,
+  } from "$lib/status";
 
-  type TranscriptionStatus = "original" | "pending" | "corrected";
+  type TranscriptionStatus = HistoryStatus;
 
   interface Transcription {
     id: string;
@@ -30,6 +58,8 @@
     status: TranscriptionStatus;
   }
 
+  type Filter = "all" | HistoryStatus;
+
   let history = $state<Transcription[]>([]);
   let loading = $state(false);
   let selectedId = $state<string | null>(null);
@@ -37,14 +67,45 @@
   let editedText = $state("");
   let saving = $state(false);
   let exporting = $state(false);
-  let audioPlaying = $state(false);
-  let audioElement: HTMLAudioElement | null = null;
+  /** Brouillons non enregistrés, conservés quand on change de ligne. */
+  let drafts = $state<Record<string, string>>({});
+  let query = $state("");
+  let filter = $state<Filter>("all");
 
-  const statusConfig: Record<TranscriptionStatus, { label: string; color: string; icon: any }> = {
-    corrected: { label: "Corrigé", color: "bg-emerald-500", icon: CheckCircle },
-    pending: { label: "À corriger", color: "bg-amber-500", icon: Clock },
-    original: { label: "Original", color: "bg-muted/50", icon: FileText },
-  };
+  const counts = $derived.by(() => {
+    const c = { all: history.length, corrected: 0, pending: 0, original: 0 };
+    for (const h of history) c[h.status] += 1;
+    return c;
+  });
+
+  const filtered = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    return history.filter((h) => {
+      if (filter !== "all" && h.status !== filter) return false;
+      if (!q) return true;
+      return (
+        h.original_text.toLowerCase().includes(q) ||
+        h.corrected_text.toLowerCase().includes(q) ||
+        h.engine.toLowerCase().includes(q)
+      );
+    });
+  });
+
+  const filters: { value: Filter; label: string }[] = [
+    { value: "all", label: "Toutes" },
+    { value: "corrected", label: "Corrigées" },
+    { value: "pending", label: "À corriger" },
+    { value: "original", label: "Originales" },
+  ];
+
+  const exportSummary = $derived(
+    `.tsv · ${settings.data.correctedOnly ? "corrigées uniquement" : "toutes"} · ${settings.data.language}` +
+      (settings.data.speaker ? ` · ${settings.data.speaker}` : ""),
+  );
+
+  const initialText = (t: Transcription) => t.corrected_text || t.original_text;
+  const unsaved = $derived(!!detail && editedText !== initialText(detail));
+  const canSave = $derived(!!detail && !saving && editedText.trim() !== detail.corrected_text.trim());
 
   async function loadHistory() {
     loading = true;
@@ -57,8 +118,14 @@
     }
   }
 
+  function rememberDraft() {
+    if (!detail) return;
+    if (editedText !== initialText(detail)) drafts[detail.id] = editedText;
+    else delete drafts[detail.id];
+  }
+
   async function selectItem(id: string) {
-    stopAudio();
+    if (detail && detail.id !== id) rememberDraft();
     if (selectedId === id) {
       selectedId = null;
       detail = null;
@@ -67,13 +134,18 @@
     selectedId = id;
     try {
       const t = await invoke<Transcription | null>("get_transcription", { id });
-      if (t) {
+      if (t && selectedId === id) {
         detail = t;
-        editedText = t.corrected_text || t.original_text;
+        editedText = drafts[t.id] ?? initialText(t);
       }
     } catch (e) {
       toast.error("Erreur: " + String(e));
     }
+  }
+
+  function clearFilters() {
+    query = "";
+    filter = "all";
   }
 
   function formatDate(iso: string): string {
@@ -101,51 +173,10 @@
     }
   }
 
-  let audioCurrent: string | null = null;
-
-  /** Arrête et libère la source (changement d'élément, démontage). */
-  function stopAudio() {
-    if (audioElement) {
-      audioElement.pause();
-      // `removeAttribute` + `load()` libère réellement le flux (sinon le
-      // navigateur tente de charger l'URL de la page comme média).
-      audioElement.removeAttribute("src");
-      audioElement.load();
-    }
-    audioCurrent = null;
-    audioPlaying = false;
-  }
-
-  async function playAudio(audioFile: string) {
-    // Pause / reprise : on ne recharge pas le base64 du même fichier.
-    if (audioPlaying) {
-      audioElement?.pause();
-      audioPlaying = false;
-      return;
-    }
-    if (audioElement && audioCurrent === audioFile && audioElement.src) {
-      try {
-        await audioElement.play();
-        audioPlaying = true;
-        return;
-      } catch {
-        // Source invalide : on retombe sur un rechargement complet.
-      }
-    }
-    try {
-      const base64 = await invoke<string>("read_audio_file", { audioFile });
-      if (!audioElement) {
-        audioElement = new Audio();
-        audioElement.onended = () => { audioPlaying = false; };
-      }
-      audioElement.src = `data:${mimeForFile(audioFile)};base64,${base64}`;
-      audioCurrent = audioFile;
-      await audioElement.play();
-      audioPlaying = true;
-    } catch (e) {
-      audioPlaying = false;
-      toast.error("Erreur lecture audio: " + String(e));
-    }
+  /** Charge l'audio à la demande (base64 → data URL) pour le lecteur. */
+  async function loadAudio(audioFile: string): Promise<string> {
+    const base64 = await invoke<string>("read_audio_file", { audioFile });
+    return `data:${mimeForFile(audioFile)};base64,${base64}`;
   }
 
   async function saveCorrection() {
@@ -158,6 +189,7 @@
       await invoke("update_transcription", { id: detail.id, correctedText: value });
       detail = { ...detail, corrected_text: value, status: value.trim() ? "corrected" : "pending" };
       editedText = value;
+      delete drafts[detail.id];
       const idx = history.findIndex(h => h.id === detail!.id);
       if (idx >= 0) history[idx] = detail;
       toast.success("Correction sauvegardée");
@@ -172,8 +204,8 @@
     try {
       await invoke("delete_transcription", { id });
       history = history.filter(h => h.id !== id);
+      delete drafts[id];
       if (selectedId === id) {
-        stopAudio();
         selectedId = null;
         detail = null;
       }
@@ -213,127 +245,192 @@
   }
 
   onMount(() => {
-    loadHistory();
-
-    // Libère l'élément audio au démontage de la page.
-    return () => stopAudio();
+    void loadHistory();
   });
 </script>
 
-<div class="mx-auto max-w-4xl px-4 py-8 md:px-8 md:py-12">
-  <div class="flex items-center justify-between gap-4 mb-8">
-    <div class="flex items-center gap-2">
-      <History class="h-6 w-6 text-muted-foreground" />
-      <h1 class="text-2xl font-semibold tracking-tight">Historique & Correction</h1>
+<div class="nju-page max-w-[1120px]">
+  <PageHeader
+    title="Historique & correction"
+    description={loading
+      ? "Chargement de l'historique…"
+      : `${counts.all} transcription${counts.all > 1 ? "s" : ""} — ${counts.corrected} corrigée${counts.corrected > 1 ? "s" : ""} prête${counts.corrected > 1 ? "s" : ""} pour l'export.`}
+  >
+    <div class="flex flex-col items-end gap-1.5">
+      <Button
+        variant="outline"
+        size="sm"
+        onclick={exportDataset}
+        disabled={exporting || history.length === 0}
+      >
+        {#if exporting}
+          <Loader2 class="size-3.5 animate-spin" aria-hidden="true" />
+          Export en cours…
+        {:else}
+          <Download class="size-3.5" aria-hidden="true" />
+          Exporter le dataset (.tsv)
+        {/if}
+      </Button>
+      <span class="font-mono text-[11px] text-muted-foreground">{exportSummary}</span>
     </div>
-    <Button variant="outline" size="sm" onclick={exportDataset} disabled={exporting || history.length === 0}>
-      <Download class="mr-2 h-3 w-3" />
-      {exporting ? "Export en cours..." : "Exporter le dataset (.tsv)"}
-    </Button>
-  </div>
+  </PageHeader>
 
-  <p class="mb-6 text-sm text-muted-foreground">
-    {history.length} transcription{history.length > 1 ? "s" : ""} — Clique pour corriger, puis exporte le dataset depuis le bouton ci-dessus
-  </p>
-
-  <div class="grid gap-6 lg:grid-cols-[280px_1fr]">
-    <!-- Liste -->
-    <Card class="lg:sticky lg:top-24 h-fit">
-      <CardHeader class="pb-3">
-        <CardTitle class="text-base">Transcriptions</CardTitle>
-        <CardDescription class="text-xs">
-          {#if loading}
-            Chargement...
-          {:else}
-            {history.length} élément{history.length > 1 ? "s" : ""}
-          {/if}
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="p-0">
-        <ScrollArea class="h-[calc(100vh-300px)]">
-          <div class="p-3 space-y-2">
-            {#if loading}
-              <div class="flex items-center justify-center py-8">
-                <Loader2 class="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
-            {:else if history.length === 0}
-              <div class="text-center py-8 text-sm text-muted-foreground">
-                <History class="h-10 w-10 mx-auto mb-2 opacity-30" />
-                <p>Aucune transcription</p>
-                <p class="mt-1">Enregistre ta première transcription</p>
-              </div>
-            {:else}
-              {#each history as t (t.id)}
-                <button
-                  class={cn(
-                    "w-full text-left p-3 rounded-lg border transition-all",
-                    selectedId === t.id
-                      ? "border-primary bg-primary/5"
-                      : "border-border hover:border-accent hover:bg-muted/30"
-                  )}
-                  onclick={() => selectItem(t.id)}
-                >
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <Badge variant="outline" class={cn("gap-1 px-2 py-0.5 text-xs", statusConfig[t.status].color)}>
-                          {@const StatusIcon = statusConfig[t.status].icon}
-                          <StatusIcon class="h-2.5 w-2.5" />
-                          {statusConfig[t.status].label}
-                        </Badge>
-                        <span class="text-xs text-muted-foreground truncate">{t.engine}</span>
-                      </div>
-                      <p class="mt-1 text-sm font-medium truncate">{t.original_text || t.corrected_text}</p>
-                      <div class="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-                        <span class="flex items-center gap-1"><Clock class="h-2.5 w-2.5" />{formatDuration(t.duration_sec)}</span>
-                        <span>{formatDate(t.timestamp)}</span>
-                      </div>
-                    </div>
-                  </div>
-                </button>
-              {/each}
-            {/if}
+  <div class="@container">
+    <div class="grid gap-5 @2xl:grid-cols-[268px_minmax(0,1fr)] @2xl:items-start">
+      <!-- Index -->
+      <Panel flush class="@2xl:sticky @2xl:top-4">
+        <div class="space-y-2.5 border-b border-border p-3">
+          <div class="relative">
+            <Search
+              class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              bind:value={query}
+              placeholder="Rechercher un texte, un moteur…"
+              aria-label="Rechercher dans l'historique"
+              class="h-8 w-full rounded-lg border border-input bg-background pr-2.5 pl-8 text-[13px] text-foreground transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground/75 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+            />
           </div>
-        </ScrollArea>
-      </CardContent>
-    </Card>
-
-    <!-- Détail / Édition -->
-    <Card>
-      {#if detail}
-        <CardHeader>
-          <div class="flex items-start justify-between">
-            <div>
-              <CardTitle class="text-base">Correction</CardTitle>
-              <CardDescription class="text-xs">
-                {detail.engine} · {formatDate(detail.timestamp)} · {formatDuration(detail.duration_sec)}
-              </CardDescription>
-            </div>
-            <div class="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="icon"
-                onclick={() => playAudio(detail!.audio_file)}
-                aria-label={audioPlaying ? "Mettre en pause" : "Écouter"}
+          <div class="flex flex-wrap gap-1" role="group" aria-label="Filtrer par statut">
+            {#each filters as f (f.value)}
+              {@const active = filter === f.value}
+              <button
+                type="button"
+                class={cn(
+                  "inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition-colors duration-150 outline-none",
+                  "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-surface",
+                  active
+                    ? "border-primary/30 bg-primary/[0.09] text-primary"
+                    : "border-border text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+                )}
+                aria-pressed={active}
+                onclick={() => (filter = f.value)}
               >
-                {#if audioPlaying}
-                  <Pause class="h-4 w-4" />
-                {:else}
-                  <Play class="h-4 w-4" />
-                {/if}
-              </Button>
+                {f.label}
+                <span class="font-mono text-[10px] tabular-nums opacity-70">{counts[f.value]}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <ScrollArea class="h-[calc(100vh-330px)] min-h-[260px]">
+          {#if loading}
+            <div class="flex items-center justify-center py-10">
+              <Loader2 class="size-5 animate-spin text-muted-foreground" aria-label="Chargement…" />
+            </div>
+          {:else if history.length === 0}
+            <EmptyState
+              icon={History}
+              title="Aucune transcription"
+              description="Enregistre ta première transcription depuis Nouvelle transcription."
+              class="py-8"
+            >
+              {#snippet action()}
+                <Button size="sm" variant="outline" href="/">
+                  <Mic class="size-3.5" aria-hidden="true" />
+                  Nouvelle transcription
+                </Button>
+              {/snippet}
+            </EmptyState>
+          {:else if filtered.length === 0}
+            <EmptyState
+              icon={Search}
+              title="Aucun résultat"
+              description="Essaie un autre terme ou retire le filtre de statut."
+              class="py-8"
+            >
+              {#snippet action()}
+                <Button size="sm" variant="outline" onclick={clearFilters}>Effacer les filtres</Button>
+              {/snippet}
+            </EmptyState>
+          {:else}
+            <ul class="divide-y divide-border" aria-label="Transcriptions">
+              {#each filtered as t (t.id)}
+                {@const active = selectedId === t.id}
+                {@const draft = drafts[t.id] !== undefined && drafts[t.id] !== initialText(t)}
+                <li>
+                  <button
+                    type="button"
+                    class={cn(
+                      "relative block w-full px-3.5 py-3 text-left transition-colors duration-150 outline-none",
+                      "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                      active ? "bg-primary/[0.06]" : "hover:bg-surface-2",
+                    )}
+                    aria-current={active ? "true" : undefined}
+                    onclick={() => selectItem(t.id)}
+                  >
+                    {#if active}
+                      <span class="absolute top-2 bottom-2 left-0 w-[2px] rounded-full bg-primary" aria-hidden="true"></span>
+                    {/if}
+                    <span class="flex items-center justify-between gap-2">
+                      <span class="flex items-center gap-1.5">
+                        <StatusBadge
+                          tone={HISTORY_STATUS_TONE[t.status]}
+                          label={HISTORY_STATUS_LABEL[t.status]}
+                        />
+                        {#if draft}
+                          <span class="size-1.5 rounded-full bg-warn" title="Brouillon non enregistré"></span>
+                        {/if}
+                      </span>
+                      <span class="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        {formatDuration(t.duration_sec)}
+                      </span>
+                    </span>
+                    <span class="mt-1.5 line-clamp-2 font-serif text-[15px] leading-snug text-foreground">
+                      {t.corrected_text || t.original_text || "—"}
+                    </span>
+                    <span class="mt-1.5 flex items-center justify-between gap-2 font-mono text-[10px] text-muted-foreground">
+                      <span class="truncate">{t.engine}</span>
+                      <span class="shrink-0">{formatDate(t.timestamp)}</span>
+                    </span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </ScrollArea>
+      </Panel>
+
+      <!-- Détail / édition -->
+      <div class="min-w-0">
+        {#if detail}
+          <Panel flush class="overflow-hidden">
+            <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-[15px] font-semibold tracking-[-0.005em] text-foreground">Correction</h2>
+                  <StatusBadge
+                    tone={HISTORY_STATUS_TONE[detail.status]}
+                    label={HISTORY_STATUS_LABEL[detail.status]}
+                  />
+                </div>
+                <p class="mt-1 truncate font-mono text-[11px] text-muted-foreground">
+                  {detail.engine} · {formatDate(detail.timestamp)} · {formatDuration(detail.duration_sec)}
+                </p>
+              </div>
               <AlertDialog>
                 <AlertDialogTrigger>
                   {#snippet child({ props })}
-                    <Button {...props} variant="ghost" size="icon" class="text-destructive hover:text-destructive" aria-label="Supprimer">
-                      <Trash2 class="h-4 w-4" />
+                    <Button
+                      {...props}
+                      variant="ghost"
+                      size="icon"
+                      class="size-8 shrink-0 text-muted-foreground hover:text-danger"
+                      aria-label="Supprimer cette transcription"
+                      title="Supprimer"
+                    >
+                      <Trash2 class="size-4" />
                     </Button>
                   {/snippet}
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
                     <AlertDialogTitle>Supprimer cette transcription ?</AlertDialogTitle>
-                    <AlertDialogDescription>L'audio et le texte seront supprimés définitivement.</AlertDialogDescription>
+                    <AlertDialogDescription>
+                      L'audio et le texte seront supprimés définitivement.
+                    </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Annuler</AlertDialogCancel>
@@ -348,84 +445,120 @@
                 </AlertDialogContent>
               </AlertDialog>
             </div>
-          </div>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          <!-- Lecteur audio -->
-          <div class="flex items-center gap-3 p-3 rounded-lg border border-border bg-muted/30">
-            <Mic class="h-5 w-5 text-muted-foreground" />
-            <div class="flex-1">
-              <p class="text-xs text-muted-foreground">Fichier audio original</p>
-              <p class="text-sm font-mono text-muted-foreground">{detail.audio_file}</p>
+
+            <div class="space-y-5 p-4">
+              <!-- Lecteur audio -->
+              <div>
+                {#key detail.id}
+                  <AudioScrubber
+                    label="Audio original"
+                    load={() => loadAudio(detail!.audio_file)}
+                  />
+                {/key}
+                <p class="mt-2 flex items-center gap-1.5 truncate font-mono text-[11px] text-muted-foreground">
+                  <Mic class="size-3 shrink-0" aria-hidden="true" />
+                  <span class="truncate">{detail.audio_file}</span>
+                </p>
+              </div>
+
+              <!-- Sortie brute du modèle (lecture seule, repliable) -->
+              <details class="group rounded-lg border border-border bg-surface-2/60" open>
+                <summary
+                  class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span class="flex items-center gap-1.5">
+                    <FileText class="size-3.5" aria-hidden="true" />
+                    Sortie brute du modèle
+                  </span>
+                  <span class="font-mono text-[10px] font-normal text-muted-foreground">
+                    {detail.original_text
+                      ? `${detail.original_text.trim().split(/\s+/).filter(Boolean).length} mots`
+                      : "vide"}
+                  </span>
+                </summary>
+                <div class="border-t border-border px-3 py-2.5">
+                  <p class="font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                    {detail.original_text || "—"}
+                  </p>
+                </div>
+              </details>
+
+              <!-- Texte corrigé (éditable) -->
+              <div>
+                <div class="mb-1.5 flex items-center justify-between gap-2">
+                  <label for="correction-editor" class="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                    <PencilLine class="size-3.5 text-muted-foreground" aria-hidden="true" />
+                    Texte corrigé
+                  </label>
+                  <span class="font-mono text-[10px] text-muted-foreground">
+                    {editedText.trim() ? `${editedText.trim().split(/\s+/).filter(Boolean).length} mots` : "0 mot"} · NFC à l'enregistrement
+                  </span>
+                </div>
+                <Textarea
+                  id="correction-editor"
+                  bind:value={editedText}
+                  placeholder="Corrige la transcription ici…"
+                  class="min-h-[160px] rounded-lg bg-background px-3.5 py-3 font-serif text-[17px] leading-[1.6]"
+                  rows={6}
+                />
+              </div>
             </div>
-            <Button variant="outline" size="sm" onclick={() => playAudio(detail!.audio_file)}>
-              {#if audioPlaying}
-                <Pause class="mr-1 h-3 w-3" />
-                <span>Pause</span>
-              {:else}
-                <Play class="mr-1 h-3 w-3" />
-                <span>Écouter</span>
-              {/if}
-            </Button>
-          </div>
 
-          <Separator />
-
-          <!-- Texte original (lecture seule) -->
-          <div class="space-y-1.5">
-            <Label class="text-xs text-muted-foreground flex items-center gap-1">
-              <FileText class="h-3 w-3" />
-              Texte original (modèle)
-            </Label>
-            <div class="p-3 rounded-lg border border-border bg-muted/30 text-sm whitespace-pre-wrap min-h-[60px] font-mono">
-              {detail.original_text || "—"}
+            <!-- Barre d'enregistrement -->
+            <div class="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card/95 px-4 py-3 backdrop-blur-sm">
+              <div class="flex min-w-0 items-center gap-2 text-xs" aria-live="polite">
+                {#if unsaved}
+                  <span class="inline-flex items-center gap-1.5 font-medium text-warn">
+                    <span class="size-1.5 rounded-full bg-warn" aria-hidden="true"></span>
+                    Modifications non enregistrées
+                  </span>
+                {:else if detail.status === "corrected"}
+                  <span class="inline-flex items-center gap-1.5 font-medium text-ok">
+                    <CheckCircle2 class="size-3.5" aria-hidden="true" />
+                    Corrigé et prêt pour l'export
+                  </span>
+                {:else if detail.status === "pending"}
+                  <span class="text-muted-foreground">En attente de correction — non exporté</span>
+                {:else}
+                  <span class="text-muted-foreground">Non corrigé — ne sera pas exporté</span>
+                {/if}
+              </div>
+              <div class="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onclick={() => {
+                    editedText = detail!.original_text;
+                    delete drafts[detail!.id];
+                  }}
+                  disabled={saving || editedText === detail.original_text}
+                >
+                  <RotateCcw class="size-3.5" aria-hidden="true" />
+                  Réinitialiser
+                </Button>
+                <Button size="sm" onclick={saveCorrection} disabled={!canSave}>
+                  {#if saving}
+                    <Loader2 class="size-3.5 animate-spin" aria-hidden="true" />
+                    Sauvegarde…
+                  {:else}
+                    <Save class="size-3.5" aria-hidden="true" />
+                    Sauvegarder
+                  {/if}
+                </Button>
+              </div>
             </div>
-          </div>
-
-          <Separator />
-
-          <!-- Texte corrigé (éditable) -->
-          <div class="space-y-1.5">
-            <Label class="text-xs text-muted-foreground flex items-center gap-1">
-              <Edit2 class="h-3 w-3" />
-              Texte corrigé
-            </Label>
-            <Textarea
-              bind:value={editedText}
-              placeholder="Corrige la transcription ici..."
-              class="min-h-[120px] font-mono text-sm"
-              rows={6}
+          </Panel>
+        {:else}
+          <Panel flush class="min-h-[360px]">
+            <EmptyState
+              icon={FileText}
+              title="Sélectionne une transcription"
+              description="Choisis une entrée dans la liste pour l'écouter, comparer la sortie du modèle et corriger le texte."
+              class="py-16"
             />
-            <div class="flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onclick={() => editedText = detail!.original_text}>
-                <X class="mr-1 h-3 w-3" />
-                Réinitialiser
-              </Button>
-              <Button size="sm" onclick={saveCorrection} disabled={saving || editedText.trim() === detail.corrected_text.trim()}>
-                <Save class="mr-1 h-3 w-3" />
-                {saving ? "Sauvegarde..." : "Sauvegarder correction"}
-              </Button>
-            </div>
-            {#if detail.status === "corrected"}
-              <p class="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                <CheckCircle class="h-3 w-3" /> Corrigé et prêt pour l'export
-              </p>
-            {:else if detail.status === "pending"}
-              <p class="text-xs text-amber-600 dark:text-amber-400">En attente de correction</p>
-            {:else}
-              <p class="text-xs text-muted-foreground">Non corrigé — ne sera pas exporté</p>
-            {/if}
-          </div>
-        </CardContent>
-      {:else}
-        <CardContent class="flex h-96 items-center justify-center">
-          <div class="text-center text-muted-foreground">
-            <History class="h-16 w-16 mx-auto mb-4 opacity-30" />
-            <p class="text-lg">Sélectionne une transcription</p>
-            <p class="text-sm mt-1">Pour la corriger ou l'écouter</p>
-          </div>
-        </CardContent>
-      {/if}
-    </Card>
+          </Panel>
+        {/if}
+      </div>
+    </div>
   </div>
 </div>

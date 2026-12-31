@@ -8,33 +8,33 @@
 </script>
 
 {#if batch.job}
-  <div class="rounded-lg border p-3">
+  <div class="rounded-xl border border-border bg-card p-3">
     <div class="flex flex-wrap items-center gap-2">
       {#if batch.running}
         {#if batch.paused}
           <Button size="sm" onclick={() => batch.resume()}>
-            <Play class="mr-1 h-3 w-3" /> Reprendre
+            <Play class="size-3.5" aria-hidden="true" /> Reprendre
           </Button>
         {:else}
           <Button size="sm" variant="outline" onclick={() => batch.pause()}>
-            <Pause class="mr-1 h-3 w-3" /> Pause
+            <Pause class="size-3.5" aria-hidden="true" /> Pause
           </Button>
         {/if}
         <Button size="sm" variant="outline" onclick={() => batch.stop()} disabled={batch.stopping}>
-          <Square class="mr-1 h-3 w-3" /> Arrêter
+          <Square class="size-3" aria-hidden="true" /> Arrêter
         </Button>
       {:else}
         <Button size="sm" onclick={() => batch.start()} disabled={!batch.engine || batch.job.pending === 0}>
-          <Play class="mr-1 h-3 w-3" /> Démarrer
+          <Play class="size-3.5" aria-hidden="true" /> Démarrer
         </Button>
       {/if}
 
       <span class="text-xs text-muted-foreground">{batch.engineLabel}</span>
       {#if batch.running && current}
         <span class="ml-auto flex max-w-[55%] items-center gap-2 text-xs" title={current.relativePath}>
-          <span class="truncate">{current.fileName}</span>
+          <span class="truncate font-mono text-[11px] text-foreground">{current.fileName}</span>
           {#if batch.chunkTotal > 0}
-            <span class="shrink-0 tabular-nums text-muted-foreground">
+            <span class="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
               {batch.chunkDone}/{batch.chunkTotal}
             </span>
           {/if}
@@ -42,11 +42,11 @@
       {/if}
     </div>
 
-    <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-      <div class="h-full bg-primary transition-all duration-300" style="width: {percent}%"></div>
+    <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+      <div class="h-full rounded-full bg-primary transition-[width] duration-300" style="width: {percent}%"></div>
     </div>
-    <p class="mt-1 text-[11px] text-muted-foreground">
-      {batch.done} / {batch.job.total} terminé(s) ({Math.round(percent)} %)
+    <p class="mt-1.5 text-[11px] text-muted-foreground">
+      <span class="font-mono tabular-nums">{batch.done} / {batch.job.total}</span> terminé(s) ({Math.round(percent)} %)
       {#if batch.job.failed > 0} — {batch.job.failed} échec(s){/if}
       {#if !batch.engine} — moteur du lot introuvable, réinstalle-le dans Modèles{/if}
     </p>

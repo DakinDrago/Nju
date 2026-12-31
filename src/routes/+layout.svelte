@@ -30,6 +30,21 @@
   const micLoading = microphone.isLoading;
   const micSelectedDevice = microphone.selectedDevice;
 
+  // Fil d'orientation dans l'en-tête : le groupe fonctionnel de la page.
+  const sectionLabel = $derived(
+    page.url.pathname === "/"
+      ? "Nouvelle transcription"
+      : page.url.pathname.startsWith("/historique")
+        ? "Historique"
+        : page.url.pathname.startsWith("/modeles")
+          ? "Modèles"
+          : page.url.pathname.startsWith("/labo")
+            ? "Labo"
+            : page.url.pathname.startsWith("/parametres")
+              ? "Paramètres"
+              : "Njū'",
+  );
+
   let updateCheckStarted = false;
 
   // Vérifie les mises à jour une fois l'éventuelle fenêtre « Nouveautés »
@@ -129,84 +144,85 @@
 <div class="flex h-screen overflow-hidden">
   <Sidebar />
   <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <header class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border bg-background/95 backdrop-blur-sm sticky top-0 z-10">
-      <div class="flex items-center gap-3">
-        <h1 class="text-lg font-semibold tracking-tight">Njū'</h1>
+    <header class="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-sm">
+      <div class="flex min-w-0 items-center gap-2 text-xs">
+        <span class="hidden text-muted-foreground sm:inline">Njū' ASR</span>
+        <span class="hidden text-muted-foreground/50 sm:inline" aria-hidden="true">/</span>
+        <span class="truncate font-medium text-foreground">{sectionLabel}</span>
         <LaboBadge />
       </div>
-      <div class="flex items-center gap-3">
-        <div class="flex items-center gap-1">
-          <div class="relative">
-            {#if $micLoading}
-              <div class="flex h-8 w-[220px] items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 class="h-4 w-4 animate-spin" />
-                <span>Chargement...</span>
-              </div>
-            {:else}
-              <Select
-                type="single"
-                value={$microphone ?? ""}
-                onValueChange={(val) => {
-                  if (typeof val === "string" && val) microphone.selectDevice(val);
-                }}
-                onOpenChange={(open) => {
-                  if (open) void microphone.loadDevices(true);
-                }}
-                disabled={$micDevices.length === 0}
-              >
-                <SelectTrigger class="h-8 w-[220px] text-sm" aria-label="Sélectionner le microphone">
-                  <span class="flex min-w-0 flex-1 items-center gap-2">
-                    <Mic class="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span
-                      class="truncate"
-                      title={$micSelectedDevice?.label ?? "Aucun microphone détecté"}
-                    >
-                      {$micSelectedDevice?.label ?? "Aucun microphone détecté"}
-                    </span>
-                  </span>
-                </SelectTrigger>
-                <SelectContent side="bottom" sideOffset={4}>
-                  {#if $micDevices.length === 0}
-                    <SelectItem value="__none" disabled>
-                      <div class="flex items-center gap-2 text-muted-foreground py-2">
-                        <span>Aucun microphone détecté</span>
-                      </div>
-                    </SelectItem>
-                  {:else}
-                    {#each $micDevices as device}
-                      <SelectItem value={device.deviceId}>
-                        <div class="flex min-w-0 items-center gap-2">
-                          <Mic class="h-4 w-4 shrink-0 text-muted-foreground" />
-                          <span
-                            class="max-w-[180px] truncate"
-                            title={device.label || `Microphone ${device.deviceId.slice(0, 8)}...`}
-                          >
-                            {device.label || `Microphone ${device.deviceId.slice(0, 8)}...`}
-                          </span>
-                        </div>
-                      </SelectItem>
-                    {/each}
-                  {/if}
-                </SelectContent>
-              </Select>
-            {/if}
+      <div class="flex items-center gap-1">
+        {#if $micLoading}
+          <div class="flex h-8 w-[220px] max-w-[44vw] items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-xs text-muted-foreground">
+            <Loader2 class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            <span>Chargement…</span>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            class="h-8 w-8 shrink-0"
-            title="Rechercher les microphones"
-            aria-label="Rechercher les microphones"
-            onclick={() => void microphone.loadDevices()}
-            disabled={$micLoading}
+        {:else}
+          <Select
+            type="single"
+            value={$microphone ?? ""}
+            onValueChange={(val) => {
+              if (typeof val === "string" && val) microphone.selectDevice(val);
+            }}
+            onOpenChange={(open) => {
+              if (open) void microphone.loadDevices(true);
+            }}
+            disabled={$micDevices.length === 0}
           >
-            {#if $micLoading}
-              <Loader2 class="h-4 w-4 animate-spin" />
-            {:else}
-              <RefreshCw class="h-4 w-4" />
-            {/if}
-          </Button>
-        </div>
+            <SelectTrigger
+              class="h-8 w-[220px] max-w-[44vw] text-[13px]"
+              aria-label="Sélectionner le microphone"
+            >
+              <span class="flex min-w-0 flex-1 items-center gap-2">
+                <Mic class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span
+                  class="truncate"
+                  title={$micSelectedDevice?.label ?? "Aucun microphone détecté"}
+                >
+                  {$micSelectedDevice?.label ?? "Aucun microphone détecté"}
+                </span>
+              </span>
+            </SelectTrigger>
+            <SelectContent side="bottom" sideOffset={4}>
+              {#if $micDevices.length === 0}
+                <SelectItem value="__none" disabled>
+                  <div class="flex items-center gap-2 py-1 text-muted-foreground">
+                    <span>Aucun microphone détecté</span>
+                  </div>
+                </SelectItem>
+              {:else}
+                {#each $micDevices as device}
+                  <SelectItem value={device.deviceId}>
+                    <div class="flex min-w-0 items-center gap-2">
+                      <Mic class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span
+                        class="max-w-[180px] truncate"
+                        title={device.label || `Microphone ${device.deviceId.slice(0, 8)}...`}
+                      >
+                        {device.label || `Microphone ${device.deviceId.slice(0, 8)}...`}
+                      </span>
+                    </div>
+                  </SelectItem>
+                {/each}
+              {/if}
+            </SelectContent>
+          </Select>
+        {/if}
+        <Button
+          variant="ghost"
+          size="icon"
+          class="size-8 shrink-0"
+          title="Rechercher les microphones"
+          aria-label="Rechercher les microphones"
+          onclick={() => void microphone.loadDevices()}
+          disabled={$micLoading}
+        >
+          {#if $micLoading}
+            <Loader2 class="size-3.5 animate-spin" />
+          {:else}
+            <RefreshCw class="size-3.5" />
+          {/if}
+        </Button>
       </div>
     </header>
     <div class="min-h-0 flex-1 overflow-y-auto">

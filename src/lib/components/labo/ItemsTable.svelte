@@ -3,6 +3,7 @@
   import { Button } from "$lib/components/ui/button";
   import { Input } from "$lib/components/ui/input";
   import { formatDuration } from "$lib/labo-format";
+  import { cn } from "$lib/utils";
   import { ChevronLeft, ChevronRight, Pencil, Search } from "@lucide/svelte";
 
   const labels: Record<BatchFilter, string> = {
@@ -22,8 +23,8 @@
 
   const statusClass: Record<ItemStatus, string> = {
     pending: "text-muted-foreground",
-    original: "text-amber-600 dark:text-amber-400",
-    corrected: "text-emerald-600 dark:text-emerald-400",
+    original: "text-warn",
+    corrected: "text-ok",
     failed: "text-danger",
   };
 
@@ -57,22 +58,34 @@
 </script>
 <!-- Un seul nœud racine : sinon chaque bloc (filtres, table, pagination) devient
      une cellule distincte de la grille à deux colonnes de la page Labo. -->
-<div class="flex min-w-0 flex-col gap-2">
+<div class="flex min-w-0 flex-col gap-2.5">
   <div class="flex flex-wrap items-center gap-1">
     {#each Object.keys(labels) as key (key)}
-      <Button
-        size="sm"
-        variant={batch.filter === key ? "secondary" : "ghost"}
-        onclick={() => batch.setFilter(key as BatchFilter)}
+      {@const f = key as BatchFilter}
+      {@const active = batch.filter === f}
+      <button
+        type="button"
+        class={cn(
+          "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors duration-150 outline-none",
+          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+          active
+            ? "border-primary/30 bg-primary/[0.09] text-primary"
+            : "border-transparent text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+        )}
+        aria-pressed={active}
+        onclick={() => batch.setFilter(f)}
       >
-        {labels[key as BatchFilter]}
-        <span class="ml-1 text-[10px] text-muted-foreground">{count(key as BatchFilter)}</span>
-      </Button>
+        {labels[f]}
+        <span class="font-mono text-[10px] tabular-nums opacity-70">{count(f)}</span>
+      </button>
     {/each}
     <div class="relative ml-auto w-full sm:w-56">
-      <Search class="absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
+      <Search
+        class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
       <Input
-        class="h-8 pl-7 text-xs"
+        class="h-8 pl-8 text-xs"
         placeholder="Filtrer par nom ou texte…"
         bind:value={search}
         oninput={() => onSearch(search)}
@@ -81,25 +94,26 @@
     </div>
   </div>
 
-  <div class="overflow-hidden rounded-lg border">
+  <div class="overflow-hidden rounded-xl border border-border bg-card">
     <div class="max-h-[26rem] overflow-y-auto">
       <table class="w-full text-left text-xs">
-        <thead class="sticky top-0 z-10 bg-card text-muted-foreground">
+        <thead class="sticky top-0 z-10 bg-surface-2 text-[11px] text-muted-foreground">
           <tr>
             <th class="px-3 py-2 font-medium">Fichier</th>
             <th class="w-16 px-2 py-2 font-medium">Durée</th>
             <th class="w-24 px-2 py-2 font-medium">Statut</th>
             <th class="px-2 py-2 font-medium">Texte</th>
-            <th class="w-10 px-2 py-2"></th>
+            <th class="w-10 px-2 py-2"><span class="sr-only">Corriger</span></th>
           </tr>
         </thead>
         <tbody>
           {#each batch.items as item (item.id)}
             <tr
-              class="cursor-pointer border-t border-border/60 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 {batch.selectedId ===
-              item.id
-                ? 'bg-primary/10'
-                : ''}"
+              class={cn(
+                "cursor-pointer border-t border-border transition-colors duration-150 outline-none",
+                "hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                batch.selectedId === item.id && "bg-primary/[0.08]",
+              )}
               tabindex="0"
               aria-current={batch.selectedId === item.id ? "true" : undefined}
               onclick={() => batch.select(item.id)}
@@ -110,30 +124,44 @@
                 }
               }}
             >
-              <td class="max-w-[14rem] truncate px-3 py-1.5" title={item.relativePath}>{item.relativePath}</td>
-              <td class="px-2 py-1.5 text-muted-foreground">{formatDuration(item.durationSec)}</td>
-              <td class="px-2 py-1.5 {statusClass[item.status]}">{statusLabel[item.status]}</td>
-              <td class="max-w-[20rem] truncate px-2 py-1.5 text-muted-foreground">
+              <td
+                class={cn(
+                  "max-w-[13rem] truncate border-l-2 px-3 py-2 font-mono text-[11px] text-foreground",
+                  batch.selectedId === item.id ? "border-primary" : "border-transparent",
+                )}
+                title={item.relativePath}
+              >
+                {item.relativePath}
+              </td>
+              <td class="px-2 py-2 font-mono text-[11px] tabular-nums text-muted-foreground">
+                {formatDuration(item.durationSec)}
+              </td>
+              <td class="px-2 py-2 text-[11px] font-medium {statusClass[item.status]}">
+                {statusLabel[item.status]}
+              </td>
+              <td class="max-w-[18rem] truncate px-2 py-2 font-serif text-[13px] text-muted-foreground">
                 {item.correctedText || item.originalText || item.error || ""}
               </td>
-              <td class="px-1 py-1.5">
+              <td class="px-1 py-2">
                 <Button
                   variant="ghost"
                   size="icon"
-                  class="h-6 w-6"
+                  class="size-6"
                   aria-label={`Corriger ${item.fileName}`}
                   onclick={(event) => {
                     event.stopPropagation();
                     batch.select(item.id);
                   }}
                 >
-                  <Pencil class="h-3 w-3" />
+                  <Pencil class="size-3" />
                 </Button>
               </td>
             </tr>
           {:else}
             <tr>
-              <td colspan="5" class="px-3 py-8 text-center text-muted-foreground">Aucun fichier dans ce filtre.</td>
+              <td colspan="5" class="px-3 py-8 text-center text-muted-foreground">
+                Aucun fichier dans ce filtre.
+              </td>
             </tr>
           {/each}
         </tbody>
@@ -142,27 +170,27 @@
   </div>
 
   <div class="flex items-center justify-between text-[11px] text-muted-foreground">
-    <span>{first}–{last} sur {batch.total}</span>
+    <span class="font-mono tabular-nums">{first}–{last} sur {batch.total}</span>
     <div class="flex gap-1">
       <Button
         size="sm"
         variant="outline"
-        class="h-7 w-7 p-0"
+        class="size-7 p-0"
         disabled={batch.offset === 0}
         onclick={() => batch.setPage(batch.offset - batch.limit)}
         aria-label="Page précédente"
       >
-        <ChevronLeft class="h-3 w-3" />
+        <ChevronLeft class="size-3.5" />
       </Button>
       <Button
         size="sm"
         variant="outline"
-        class="h-7 w-7 p-0"
+        class="size-7 p-0"
         disabled={last >= batch.total}
         onclick={() => batch.setPage(batch.offset + batch.limit)}
         aria-label="Page suivante"
       >
-        <ChevronRight class="h-3 w-3" />
+        <ChevronRight class="size-3.5" />
       </Button>
     </div>
   </div>

@@ -1,10 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { engines, dotClass, localKey } from "$lib/engines.svelte";
+  import { engines, localKey } from "$lib/engines.svelte";
   import { transcribe, cancelTranscription } from "$lib/transcribe";
   import { Button } from "$lib/components/ui/button";
-  import { Card, CardHeader, CardTitle, CardContent } from "$lib/components/ui/card";
   import {
     DropdownMenu,
     DropdownMenuTrigger,
@@ -15,15 +14,35 @@
   } from "$lib/components/ui/dropdown-menu";
   import { microphone } from "$lib/stores";
   import { settings } from "$lib/settings.svelte";
-  import { Mic, MicOff, Copy, Check, AlertCircle, FileUp, Loader2 } from "@lucide/svelte";
+  import {
+    Mic,
+    Copy,
+    Check,
+    FileUp,
+    Loader2,
+    ChevronDown,
+    AudioLines,
+    Square,
+    ArrowRight,
+  } from "@lucide/svelte";
   import { toast } from "svelte-sonner";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import { toggleRequests, consumeRecordingToggle } from "$lib/recording";
   import { nfc } from "$lib/text";
+  import { engineTone, engineLabel, TONE_DOT } from "$lib/status";
+  import { cn } from "$lib/utils";
+  import PageHeader from "$lib/components/app/PageHeader.svelte";
+  import Panel from "$lib/components/app/Panel.svelte";
+  import StatusBadge from "$lib/components/app/StatusBadge.svelte";
+  import Callout from "$lib/components/app/Callout.svelte";
+  import Kbd from "$lib/components/app/Kbd.svelte";
+  import EmptyState from "$lib/components/app/EmptyState.svelte";
+  import AudioLevel from "$lib/components/app/AudioLevel.svelte";
 
   const engineState = $derived(
     engines.active ? (engines.status[engines.active.id]?.state ?? "unknown") : "unknown",
   );
+  const activeKind = $derived(engines.active?.kind === "server" ? "server" : "local");
 
   // L'annulation n'existe que pour le moteur local : une requête serveur ne
   // peut pas être interrompue proprement côté Rust.
@@ -48,7 +67,7 @@
   let fileInput: HTMLInputElement | null = null;
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
 
-  let stream: MediaStream | null = null;
+  let stream = $state.raw<MediaStream | null>(null);
   let mediaRecorder: MediaRecorder | null = null;
   let recordStartTime = 0;
   let startToken = 0;
@@ -57,6 +76,12 @@
   // Check if model is loaded
   const modelLoaded = $derived(engines.active && engines.status[engines.active.id]?.state === "online");
   const modelStatus = $derived(engines.active ? engines.status[engines.active.id]?.state : "unknown");
+  const busy = $derived(transcribing || processingFile);
+  const isError = $derived(result.startsWith("Erreur : "));
+  const errorText = $derived(isError ? result.slice("Erreur : ".length) : "");
+  const progressPct = $derived(
+    progress && progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0,
+  );
 
   /**
    * Ouvre (ou rouvre) le flux du micro demandé, avec repli sur le micro par
@@ -195,13 +220,13 @@
     const activeStream = stream;
 
     const chunks: Blob[] = [];
-    
+
     const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
       ? "audio/webm;codecs=opus"
       : MediaRecorder.isTypeSupported("audio/webm")
         ? "audio/webm"
         : "";
-    
+
     let recorder: MediaRecorder;
     try {
       recorder = new MediaRecorder(activeStream, mimeType ? { mimeType } : undefined);
@@ -392,190 +417,311 @@
     if (file) void transcribeFile(file);
     input.value = "";
   }
+
+  function pickFile() {
+    if (!processingFile && !recording) fileInput?.click();
+  }
 </script>
 
-<div class="mx-auto flex w-full max-w-2xl flex-col items-center px-4 py-8 text-center md:px-8 md:py-12">
-  <h1 class="text-2xl font-semibold tracking-tight">Nouvelle transcription</h1>
-  <p class="mt-2 mb-5 text-sm text-muted-foreground">Maintenir le bouton pour parler</p>
+<div class="nju-page max-w-[1120px]">
+  <PageHeader
+    title="Nouvelle transcription"
+    description="Maintiens le bouton pour dicter, ou dépose un fichier audio à transcrire."
+  />
 
-  <!-- Model status indicator + sélecteur rapide -->
-  <div class="mb-6 flex items-center justify-center gap-2">
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        class="inline-flex h-6 items-center gap-2 rounded-full border border-border bg-card px-3 text-xs text-muted-foreground transition-colors hover:text-foreground"
-        aria-label="Choisir le moteur de transcription"
-      >
-        <span class={`size-2 rounded-full ${dotClass[engineState]}`}></span>
-        {engines.active?.name ?? "Aucun moteur"}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="center" class="w-64">
-        <DropdownMenuLabel class="text-xs">Choisir un moteur</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {#each allEngines as e (e.id)}
-          {@const st = engines.status[e.id]?.state ?? "unknown"}
-          <DropdownMenuItem onSelect={() => engines.setActive(e.id)} class="gap-2">
-            <span class={`size-2 shrink-0 rounded-full ${dotClass[st]}`}></span>
-            <span class="truncate">{e.name}</span>
-            {#if engines.activeId === e.id}
-              <Check class="ml-auto h-3 w-3 shrink-0" />
+  <div class="@container">
+    <div class="grid gap-5 @2xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] @2xl:items-start">
+      <!-- Capture -->
+      <div class="flex min-w-0 flex-col gap-5">
+        <Panel title="Enregistrer" description="Le texte arrive dès que tu relâches le bouton.">
+          <div class="flex flex-wrap items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                class="inline-flex h-8 min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground transition-colors hover:border-border-strong/60 hover:bg-surface-2"
+                aria-label="Choisir le moteur de transcription"
+              >
+                <span class={cn("size-2 shrink-0 rounded-full", TONE_DOT[engineTone(engineState)])}></span>
+                <span class="max-w-[168px] truncate">{engines.active?.name ?? "Aucun moteur"}</span>
+                <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" class="w-64">
+                <DropdownMenuLabel class="text-xs text-muted-foreground">Choisir un moteur</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {#each allEngines as e (e.id)}
+                  {@const st = engines.status[e.id]?.state ?? "unknown"}
+                  <DropdownMenuItem onSelect={() => engines.setActive(e.id)} class="gap-2">
+                    <span class={cn("size-2 shrink-0 rounded-full", TONE_DOT[engineTone(st)])}></span>
+                    <span class="truncate">{e.name}</span>
+                    {#if engines.activeId === e.id}
+                      <Check class="ml-auto size-3.5 shrink-0" />
+                    {/if}
+                  </DropdownMenuItem>
+                {:else}
+                  <DropdownMenuItem disabled>Aucun moteur configuré</DropdownMenuItem>
+                {/each}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => goto("/modeles")} class="gap-2 text-muted-foreground">
+                  Gérer les modèles…
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <StatusBadge
+              tone={engineTone(engineState)}
+              label={engineLabel(engineState, activeKind)}
+              pulse={engineState === "checking"}
+            />
+          </div>
+
+          <div class="mt-4">
+            <AudioLevel {stream} active={recording} />
+          </div>
+
+          <div class="mt-3 flex items-center gap-3">
+            <Button
+              class={cn(
+                "h-11 flex-1 touch-none rounded-xl text-sm font-medium select-none",
+                recording && "bg-rec text-white hover:bg-rec/90 dark:text-[#0e1114]",
+              )}
+              variant="default"
+              onpointerdown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                start();
+              }}
+              onpointerup={stop}
+              onpointercancel={stop}
+              oncontextmenu={(e) => e.preventDefault()}
+              aria-label={recording ? "Arrêter l'enregistrement" : "Démarrer l'enregistrement"}
+              disabled={!modelLoaded || busy}
+            >
+              {#if recording}
+                <span class="nju-rec-dot size-2 rounded-full bg-current" aria-hidden="true"></span>
+                Relâcher pour transcrire
+              {:else}
+                <Mic class="size-4" aria-hidden="true" />
+                Maintenir pour parler
+              {/if}
+            </Button>
+            <span
+              class={cn(
+                "w-[3.25rem] shrink-0 text-right font-mono text-[15px] tabular-nums",
+                recording ? "text-rec" : "text-muted-foreground",
+              )}
+              aria-label="Durée"
+            >
+              {formatElapsed(elapsedSec)}
+            </span>
+          </div>
+
+          <div class="mt-3 flex min-h-6 flex-wrap items-center justify-between gap-2">
+            <p class="flex items-center gap-2 text-[13px] text-muted-foreground" aria-live="polite">
+              {#if recording}
+                <span class="nju-rec-dot size-1.5 rounded-full bg-rec" aria-hidden="true"></span>
+                Enregistrement en cours…
+              {:else}
+                {status}
+              {/if}
+            </p>
+            {#if transcribing && canCancel}
+              <Button variant="outline" size="sm" onclick={cancel}>
+                <Square class="size-3" aria-hidden="true" />
+                Annuler
+              </Button>
             {/if}
-          </DropdownMenuItem>
-        {:else}
-          <DropdownMenuItem disabled>Aucun moteur configuré</DropdownMenuItem>
-        {/each}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => goto("/modeles")} class="gap-2 text-muted-foreground">
-          Gérer les modèles…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-    
-    <div
-      class={`inline-flex h-6 min-w-[9.5rem] items-center justify-center gap-1.5 rounded-full border px-3 text-xs ${
-        modelStatus === "online"
-          ? "border-emerald-600/20 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-400"
-          : modelStatus === "checking"
-            ? "border-amber-500/20 bg-amber-500/10 text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-400"
-            : "border-destructive/20 bg-destructive/10 text-destructive"
-      }`}
-    >
-      {#if modelStatus === "online"}
-        <span class="size-1.5 rounded-full bg-emerald-500"></span>
-        Modèle prêt
-      {:else if modelStatus === "checking"}
-        <Loader2 class="h-3 w-3 animate-spin" />
-        Chargement…
-      {:else}
-        <AlertCircle class="h-3 w-3 shrink-0" />
-        Modèle non chargé
-      {/if}
-    </div>
-  </div>
+          </div>
+          {#if transcribing && !canCancel}
+            <p class="mt-1 text-xs text-muted-foreground">Annulation indisponible pour un serveur.</p>
+          {/if}
 
-  <Button
-    class="grid size-28 touch-none place-items-center rounded-full text-base font-medium shadow-lg transition select-none md:size-36"
-    variant={recording ? "destructive" : "default"}
-    size="icon"
-    onpointerdown={(e) => {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      start();
-    }}
-    onpointerup={stop}
-    onpointercancel={stop}
-    oncontextmenu={(e) => e.preventDefault()}
-    aria-label={recording ? "Arrêter l'enregistrement" : "Démarrer l'enregistrement"}
-    disabled={!modelLoaded || transcribing || processingFile}
-  >
-    <span class="flex flex-col items-center gap-1">
-      {#if recording}
-        <Mic class="size-6" />
-        <span class="text-xs">Relâcher</span>
-      {:else}
-        <MicOff class="size-6" />
-        <span class="text-xs">Maintenir</span>
-      {/if}
-    </span>
-  </Button>
+          {#if !modelLoaded && !busy}
+            <div class="mt-3">
+              <Callout tone="warn">
+                Aucun modèle chargé. Choisis ou télécharge un moteur dans
+                <a href="/modeles" class="font-medium text-primary underline underline-offset-2">Modèles</a>.
+              </Callout>
+            </div>
+          {/if}
 
-  <p class="mt-6 min-h-6 text-sm text-muted-foreground">
-    {recording ? `Enregistrement… ${formatElapsed(elapsedSec)}` : status}
-  </p>
-  <div class="mt-2 flex h-7 items-center justify-center gap-2">
-    {#if transcribing && canCancel}
-      <Button variant="outline" size="sm" onclick={cancel}>
-        Annuler
-      </Button>
-    {:else if transcribing}
-      <span class="text-xs text-muted-foreground">Annulation indisponible pour un serveur</span>
-    {/if}
-  </div>
+          <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+            <span>Raccourci global</span>
+            <Kbd keys={settings.data.hotkey} />
+            <span class="text-muted-foreground/80">— fonctionne depuis n'importe quelle page.</span>
+          </div>
+        </Panel>
 
-  <section class="mt-10 w-full text-left">
-    <Card>
-      <CardHeader class="flex min-h-8 flex-row items-center justify-between">
-        <CardTitle class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Transcription</CardTitle>
-        <Button
-          variant="ghost"
-          size="icon"
-          onclick={copyToClipboard}
-          class={copied ? "text-emerald-600 dark:text-emerald-400" : ""}
-          aria-label={copied ? "Copié !" : "Copier la transcription"}
-          disabled={!result}
+        <!-- Import de fichier -->
+        <div
+          class={cn(
+            "rounded-xl border border-dashed p-1 transition-colors",
+            dragOver ? "border-primary bg-primary/5" : "border-border-strong/45",
+          )}
+          role="group"
+          aria-label="Importer un fichier audio"
+          ondragover={(e) => {
+            e.preventDefault();
+            if (!processingFile) dragOver = true;
+          }}
+          ondragleave={() => (dragOver = false)}
+          ondrop={handleDrop}
         >
-          {#if copied}
-            <Check class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-          {:else}
-            <Copy class="h-4 w-4" />
-          {/if}
-        </Button>
-      </CardHeader>
-      <CardContent class="min-h-28 text-base leading-relaxed">
-        {#if result}
-          <div class="whitespace-pre-wrap">{result}</div>
-        {:else}
-          <p class="text-muted-foreground">La transcription apparaîtra ici...</p>
-        {/if}
-      </CardContent>
-    </Card>
-  </section>
-
-  <section class="mt-6 w-full text-left">
-    <div
-      role="button"
-      tabindex="0"
-      aria-label="Déposer un fichier audio à transcrire"
-      class={`flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-center transition-colors ${
-        dragOver
-          ? "border-accent bg-accent/10"
-          : "border-border bg-surface hover:border-accent/50"
-      } ${processingFile ? "opacity-70" : "cursor-pointer"}`}
-      ondragover={(e) => {
-        e.preventDefault();
-        if (!processingFile) dragOver = true;
-      }}
-      ondragleave={() => (dragOver = false)}
-      ondrop={handleDrop}
-      onclick={() => {
-        if (!processingFile) fileInput?.click();
-      }}
-      onkeydown={(e) => {
-        if (!processingFile && (e.key === "Enter" || e.key === " ")) fileInput?.click();
-      }}
-    >
-      {#if processingFile}
-        <Loader2 class="h-8 w-8 animate-spin text-accent" />
-        <p class="text-sm font-medium">
-          {#if progress && progress.total > 1}
-            Transcription en cours... {progress.done}/{progress.total} morceaux · {formatElapsed(elapsedSec)}
-          {:else}
-            Transcription en cours... {formatElapsed(elapsedSec)}
-          {/if}
-        </p>
-        <p class="text-xs text-muted-foreground">Les longs audios sont découpés automatiquement, patiente.</p>
-        {#if canCancel}
-          <Button
-            variant="outline"
-            size="sm"
-            onclick={(e) => {
-              e.stopPropagation();
-              cancel();
-            }}
+          <button
+            type="button"
+            class={cn(
+              "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition-colors outline-none",
+              "hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+              (processingFile || recording) && "cursor-default opacity-80",
+            )}
+            disabled={processingFile || recording}
+            onclick={pickFile}
           >
-            Annuler
+            <span
+              class="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-muted-foreground"
+              aria-hidden="true"
+            >
+              {#if processingFile}
+                <Loader2 class="size-4 animate-spin text-primary" />
+              {:else}
+                <FileUp class="size-4" />
+              {/if}
+            </span>
+            <span class="min-w-0 flex-1">
+              {#if processingFile}
+                <span class="block text-[13px] font-medium text-foreground">
+                  {#if progress && progress.total > 1}
+                    Transcription en cours… {progress.done}/{progress.total} morceaux
+                  {:else}
+                    Transcription en cours…
+                  {/if}
+                  <span class="font-mono text-xs font-normal text-muted-foreground">· {formatElapsed(elapsedSec)}</span>
+                </span>
+                <span class="mt-1 block text-xs text-muted-foreground">
+                  Les longs audios sont découpés automatiquement, patiente.
+                </span>
+                {#if progress && progress.total > 1}
+                  <span class="mt-2 block h-1 w-full max-w-[240px] overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+                    <span
+                      class="block h-full rounded-full bg-primary transition-[width] duration-300"
+                      style="width: {progressPct}%"
+                    ></span>
+                  </span>
+                {/if}
+              {:else}
+                <span class="block text-[13px] font-medium text-foreground">
+                  {dragOver ? "Relâche le fichier pour lancer la transcription" : "Glisse un fichier audio ici"}
+                </span>
+                <span class="mt-0.5 block text-xs text-muted-foreground">
+                  ou clique pour choisir · mp3, wav, ogg, webm… · max {settings.data.maxFileMB} Mo
+                </span>
+              {/if}
+            </span>
+            {#if !processingFile}
+              <ArrowRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {/if}
+          </button>
+          <input
+            type="file"
+            accept="audio/*"
+            class="hidden"
+            bind:this={fileInput}
+            onchange={handleFileInput}
+          />
+        </div>
+      </div>
+
+      <!-- Feuille de transcription -->
+      <Panel flush class="min-w-0">
+        <div class="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
+          <div class="flex items-center gap-2">
+            <h2 class="text-[13px] font-semibold tracking-[-0.005em] text-foreground">Transcription</h2>
+            {#if result && !isError}
+              <span class="font-mono text-[11px] text-muted-foreground">
+                {result.trim().split(/\s+/).filter(Boolean).length} mots
+              </span>
+            {/if}
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onclick={copyToClipboard}
+            class={cn("h-7 gap-1.5 px-2 text-xs", copied && "text-ok")}
+            aria-label={copied ? "Copié !" : "Copier la transcription"}
+            disabled={!result || isError || busy}
+          >
+            {#if copied}
+              <Check class="size-3.5" aria-hidden="true" />
+              Copié
+            {:else}
+              <Copy class="size-3.5" aria-hidden="true" />
+              Copier
+            {/if}
           </Button>
-        {/if}
-      {:else}
-        <FileUp class="h-8 w-8 text-muted-foreground" />
-        <p class="text-sm font-medium">Glisse un fichier audio ici</p>
-        <p class="text-xs text-muted-foreground">ou clique pour choisir (mp3, wav, ogg, webm... · max {settings.data.maxFileMB} Mo)</p>
-      {/if}
-      <input
-        type="file"
-        accept="audio/*"
-        class="hidden"
-        bind:this={fileInput}
-        onchange={handleFileInput}
-      />
+        </div>
+
+        <div class="min-h-[280px] p-5" aria-live="polite">
+          {#if isError}
+            <Callout tone="danger">
+              <p class="font-medium">La transcription a échoué</p>
+              <p class="mt-1 break-words text-muted-foreground">{errorText}</p>
+            </Callout>
+          {:else if transcribing}
+            <div class="flex flex-col items-center justify-center px-4 py-10 text-center">
+              <Loader2 class="size-6 animate-spin text-primary" aria-hidden="true" />
+              <p class="mt-3 text-[13px] font-medium text-foreground">
+                {processingFile && status.startsWith("Transcription de ")
+                  ? status
+                  : progress && progress.total > 1
+                    ? `Transcription ${progress.done}/${progress.total}…`
+                    : "Transcription en cours…"}
+              </p>
+              {#if progress && progress.total > 1}
+                <div class="mt-3 w-full max-w-[260px]">
+                  <div class="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+                    <div
+                      class="h-full rounded-full bg-primary transition-[width] duration-300"
+                      style="width: {progressPct}%"
+                    ></div>
+                  </div>
+                  <p class="mt-1.5 font-mono text-xs text-muted-foreground">
+                    {progress.done} / {progress.total} morceaux · {formatElapsed(elapsedSec)}
+                  </p>
+                </div>
+              {:else}
+                <p class="mt-1 font-mono text-xs text-muted-foreground">{formatElapsed(elapsedSec)}</p>
+              {/if}
+              {#if canCancel}
+                <Button variant="outline" size="sm" class="mt-4" onclick={cancel}>
+                  <Square class="size-3" aria-hidden="true" />
+                  Annuler
+                </Button>
+              {/if}
+            </div>
+          {:else if result}
+            <article
+              class="nju-rise max-w-[70ch] font-serif text-[18px] leading-[1.65] whitespace-pre-wrap text-foreground"
+              aria-label="Transcription"
+            >{result}</article>
+          {:else if recording}
+            <div class="flex flex-col items-center justify-center px-4 py-10 text-center">
+              <span class="flex items-end gap-1" aria-hidden="true">
+                <span class="h-2 w-1 rounded-full bg-rec"></span>
+                <span class="nju-rec-dot h-5 w-1 rounded-full bg-rec"></span>
+                <span class="h-3 w-1 rounded-full bg-rec"></span>
+              </span>
+              <p class="mt-3 text-[13px] font-medium text-foreground">Écoute en cours…</p>
+              <p class="mt-1 max-w-[38ch] text-xs leading-relaxed text-muted-foreground">
+                Parle normalement, puis relâche le bouton : le texte s'écrira ici.
+              </p>
+            </div>
+          {:else}
+            <EmptyState
+              icon={AudioLines}
+              title="La transcription apparaîtra ici"
+              description="Maintiens le bouton, dicte, puis relâche. Le texte s'affiche sur cette feuille, prêt à être copié ou corrigé dans l'historique."
+              class="py-12"
+            />
+          {/if}
+        </div>
+      </Panel>
     </div>
-  </section>
+  </div>
 </div>

@@ -117,6 +117,8 @@ class BatchStore {
   chunkDone = $state(0);
   chunkTotal = $state(0);
   lastError = $state<string | null>(null);
+  /** Jeton d'ouverture : une réponse de lot périmée n'écrase pas la plus récente. */
+  private openSeq = 0;
 
   /** Progression du lot (items terminés / total). */
   done = $derived(
@@ -161,7 +163,10 @@ class BatchStore {
 
   async openJob(id: string) {
     if (this.running) return;
-    this.setJob(await invoke<JobSummary>("batch_get_job", { jobId: id }));
+    const seq = ++this.openSeq;
+    const job = await invoke<JobSummary>("batch_get_job", { jobId: id });
+    if (seq !== this.openSeq) return;
+    this.setJob(job);
     this.filter = "all";
     this.search = "";
     this.offset = 0;
@@ -191,6 +196,7 @@ class BatchStore {
   /** Purge tous les lots du Labo (les fichiers source restent intacts). */
   async deleteAll() {
     if (this.running) return;
+    this.openSeq++;
     await invoke("batch_delete_all");
     this.lastError = null;
     this.currentId = null;
@@ -216,13 +222,16 @@ class BatchStore {
 
   async refreshItems(): Promise<void> {
     if (!this.job) return;
+    const jobId = this.job.id;
     const page = await invoke<ItemPage>("batch_list_items", {
-      jobId: this.job.id,
+      jobId,
       filter: this.filter,
       search: this.search.trim() || null,
       offset: this.offset,
       limit: this.limit,
     });
+    // Le lot a changé (ou a été supprimé) pendant la requête : réponse périmée.
+    if (this.job?.id !== jobId) return;
     // Après une suppression groupée, la page courante peut passer au-delà de la
     // fin : on revient sur la dernière page pleine au lieu d'afficher du vide.
     if (page.items.length === 0 && page.total > 0 && this.offset > 0) {

@@ -1,7 +1,12 @@
 @import "tailwindcss";
 
-/* Charis (successeur de Charis SIL, SIL OFL — voir static/fonts/OFL.txt),
-   auto-hébergée pour rester utilisable hors ligne. */
+/* ---------------------------------------------------------------------------
+   Polices auto-hébergées (l'application reste utilisable hors ligne).
+   - Charis (SIL OFL — voir static/fonts/OFL.txt) : la « voix » de l'app —
+     mot-symbole, transcriptions, texte fe'efe'e.
+   - IBM Plex Sans / IBM Plex Mono (SIL OFL — static/fonts/plex/OFL.txt) :
+     interface et données factuelles (durées, specs, raccourcis).
+   --------------------------------------------------------------------------- */
 @font-face {
   font-family: "Charis";
   src: url("/fonts/Charis-Regular.woff2") format("woff2");
@@ -45,74 +50,188 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/fonts/plex/ibm-plex-sans-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/fonts/plex/ibm-plex-sans-latin-ext-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/fonts/plex/ibm-plex-sans-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/fonts/plex/ibm-plex-sans-latin-ext-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/fonts/plex/ibm-plex-sans-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/fonts/plex/ibm-plex-sans-latin-ext-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/plex/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/plex/ibm-plex-mono-latin-ext-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/plex/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/plex/ibm-plex-mono-latin-ext-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 /* Le mode sombre s'"'"'active avec la classe .dark sur <html> (voir lib/theme.svelte.ts) */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ---------------------------------------------------------------------------
+   Jetons de couleur — « papier & graphite » + encre Njū' + rouge d'enregistrement.
+   Les contrastes sont mesurés : texte secondaire ≥ 6,6:1, bordures de champs
+   ≥ 3:1, texte de statut ≥ 4,5:1 dans les deux thèmes (voir README design).
+   --muted est un SURFACE (convention shadcn) ; --muted-foreground est le texte.
+   --------------------------------------------------------------------------- */
 :root {
-  --background: oklch(0.985 0.003 250);
-  --surface: oklch(1 0 0);
-  --border: oklch(0.92 0.006 250);
-  --foreground: oklch(0.2 0.02 260);
-  --muted: oklch(0.52 0.02 260);
-  --accent: oklch(0.58 0.19 250);
+  --background: oklch(0.975 0.003 255);
+  --surface: oklch(0.998 0.001 255);
+  --surface-2: oklch(0.955 0.004 255);
+  --surface-3: oklch(0.93 0.005 255);
+  --border: oklch(0.90 0.006 255);
+  --border-strong: oklch(0.655 0.012 255);
+  --foreground: oklch(0.21 0.015 265);
+  --muted: oklch(0.955 0.004 255);
+  --muted-foreground: oklch(0.46 0.018 260);
+  --accent: oklch(0.50 0.155 258);
   --accent-foreground: oklch(1 0 0);
-  --danger: oklch(0.6 0.22 25);
-  
+  --danger: oklch(0.55 0.21 27);
+  --ok: oklch(0.50 0.12 155);
+  --warn: oklch(0.56 0.13 70);
+  --info: oklch(0.50 0.155 258);
+  --rec: oklch(0.585 0.21 27);
+
   /* shadcn-svelte required variables */
-  --primary: oklch(0.58 0.19 250);
+  --primary: oklch(0.50 0.155 258);
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.96 0.003 250);
-  --secondary-foreground: oklch(0.2 0.02 260);
-  --destructive: oklch(0.6 0.22 25);
+  --secondary: oklch(0.955 0.004 255);
+  --secondary-foreground: oklch(0.21 0.015 265);
+  --destructive: oklch(0.55 0.21 27);
   --destructive-foreground: oklch(1 0 0);
-  --muted-foreground: oklch(0.52 0.02 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.02 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.02 260);
-  --ring: oklch(0.58 0.19 250 / 0.5);
+  --popover: oklch(0.998 0.001 255);
+  --popover-foreground: oklch(0.21 0.015 265);
+  --card: oklch(0.998 0.001 255);
+  --card-foreground: oklch(0.21 0.015 265);
+  --ring: oklch(0.50 0.155 258 / 0.55);
   --radius: 0.5rem;
-  --input: oklch(0.92 0.006 250);
+  --input: oklch(0.655 0.012 255);
+  --overlay: oklch(0.21 0.015 265 / 0.32);
 }
 
 .dark {
-  --background: oklch(0.15 0.012 260);
-  --surface: oklch(0.19 0.014 260);
-  --border: oklch(0.28 0.014 260);
-  --foreground: oklch(0.96 0.005 250);
-  --muted: oklch(0.7 0.016 260);
-  --accent: oklch(0.74 0.13 225);
+  --background: oklch(0.175 0.008 260);
+  --surface: oklch(0.215 0.009 260);
+  --surface-2: oklch(0.25 0.01 260);
+  --surface-3: oklch(0.285 0.011 260);
+  --border: oklch(0.31 0.01 260);
+  --border-strong: oklch(0.56 0.012 260);
+  --foreground: oklch(0.96 0.004 255);
+  --muted: oklch(0.25 0.01 260);
+  --muted-foreground: oklch(0.72 0.012 260);
+  --accent: oklch(0.79 0.095 250);
   --accent-foreground: oklch(0.18 0.02 260);
-  --danger: oklch(0.68 0.2 25);
-  
+  --danger: oklch(0.72 0.17 27);
+  --ok: oklch(0.76 0.13 155);
+  --warn: oklch(0.80 0.12 80);
+  --info: oklch(0.79 0.095 250);
+  --rec: oklch(0.71 0.18 27);
+
   /* shadcn-svelte required variables */
-  --primary: oklch(0.74 0.13 225);
+  --primary: oklch(0.79 0.095 250);
   --primary-foreground: oklch(0.18 0.02 260);
-  --secondary: oklch(0.26 0.014 260);
-  --secondary-foreground: oklch(0.96 0.005 250);
-  --destructive: oklch(0.68 0.2 25);
-  --destructive-foreground: oklch(1 0 0);
-  --muted-foreground: oklch(0.7 0.016 260);
-  --popover: oklch(0.19 0.014 260);
-  --popover-foreground: oklch(0.96 0.005 250);
-  --card: oklch(0.19 0.014 260);
-  --card-foreground: oklch(0.96 0.005 250);
-  --ring: oklch(0.74 0.13 225 / 0.5);
-  --input: oklch(0.28 0.014 260);
+  --secondary: oklch(0.25 0.01 260);
+  --secondary-foreground: oklch(0.96 0.004 255);
+  --destructive: oklch(0.72 0.17 27);
+  --destructive-foreground: oklch(0.16 0.012 260);
+  --popover: oklch(0.235 0.01 260);
+  --popover-foreground: oklch(0.96 0.004 255);
+  --card: oklch(0.215 0.009 260);
+  --card-foreground: oklch(0.96 0.004 255);
+  --ring: oklch(0.79 0.095 250 / 0.6);
+  --input: oklch(0.56 0.012 260);
+  --overlay: oklch(0.1 0.01 260 / 0.6);
 }
 
-/* Noms de couleurs utilisables dans les classes : bg-surface, text-muted, border-border, bg-accent... */
+/* Noms de couleurs utilisables dans les classes : bg-surface, text-muted-foreground, border-border... */
 @theme inline {
-  --font-sans: "Charis", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Charis", ui-serif, Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
   --color-background: var(--background);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-danger: var(--danger);
-  
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-info: var(--info);
+  --color-rec: var(--rec);
+
   /* shadcn-svelte colors */
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
@@ -120,249 +239,252 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
-  --color-muted-foreground: var(--muted-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-ring: var(--ring);
   --color-input: var(--input);
+  --color-overlay: var(--overlay);
+
+  /* Hiérarchie de rayons : 4 (étiquettes) / 6 (contrôles) / 10 (panneaux) / 14 (dialogues). */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+
+  /* Durées et courbes partagées. */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
   html {
     color-scheme: light;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
   }
   html.dark {
     color-scheme: dark;
   }
   body {
     @apply bg-background text-foreground antialiased;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    font-feature-settings: "cv05" 1;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 24%, transparent);
   }
 
   /* Barre de défilement fine, assortie au thème (clair/sombre via les vars). */
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+    scrollbar-color: var(--border-strong) transparent;
   }
   *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 10px;
+    height: 10px;
   }
   *::-webkit-scrollbar-track {
     background: transparent;
   }
   *::-webkit-scrollbar-thumb {
     background: var(--border);
+    border: 3px solid transparent;
+    background-clip: content-box;
     border-radius: 999px;
   }
   *::-webkit-scrollbar-thumb:hover {
-    background: var(--muted);
+    background: var(--border-strong);
+    border: 3px solid transparent;
+    background-clip: content-box;
   }
   *::-webkit-scrollbar-corner {
     background: transparent;
   }
-  
-  /* Focus ring for accessibility */
+
+  /* Anneau de focus unique (les primitives shadcn utilisent le même --ring). */
   *:focus-visible {
-    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+    outline: none;
+    box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
   }
 }
+
 /* ---------------------------------------------------------------------------
-   Night Lab : habillage du mode développeur (décisions validées).
+   Utilitaires de composition partagés par les pages.
+   --------------------------------------------------------------------------- */
+@layer components {
+  .nju-page {
+    width: 100%;
+    margin-inline: auto;
+    padding: 1.5rem 1.25rem 2.5rem;
+  }
+  @media (min-width: 768px) {
+    .nju-page {
+      padding: 2rem 2rem 3rem;
+    }
+  }
+  .nju-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.375rem;
+    height: 1.375rem;
+    padding-inline: 0.3125rem;
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 0.25rem;
+    background: var(--surface);
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .nju-rule {
+    height: 1px;
+    background: var(--border);
+    border: 0;
+  }
+}
+
+/* Transition douce d'apparition pour les contenus qui remplacent un état vide
+   (le voile de transition du Labo reste géré plus bas). */
+@keyframes nju-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.nju-rise {
+  animation: nju-rise 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Révélation structurelle (entrée du Labo dans la navigation) : la ligne
+   s'ouvre en hauteur sans superposer le contenu voisin. */
+.nju-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease-out;
+}
+.nju-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.nju-collapse > * {
+  min-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s linear 180ms;
+}
+.nju-collapse[data-open="true"] > * {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+@keyframes nju-pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+.nju-rec-dot {
+  animation: nju-pulse-dot 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .nju-rise,
+  .nju-rec-dot {
+    animation: none !important;
+  }
+  .nju-collapse,
+  .nju-collapse > * {
+    transition: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Night Lab : habillage du mode développeur, version « paillasse » sobre.
    Activé par <html data-mode="labo"> (voir lib/labo.svelte.ts). Le sélecteur
    d'attribut est plus spécifique que :root et .dark : toute l'application
-   change d'ambiance, y compris hors de la page Labo.
+   change d'ambiance, y compris hors de la page Labo. Pas de dégradés animés,
+   pas de verre dépoli : une paillasse de nuit, graphite et encre.
    --------------------------------------------------------------------------- */
 html[data-mode="labo"] {
-  --background: #0b0e1a;
-  --surface: #11152a;
-  --foreground: #e6e9f5;
-  --card: rgba(21, 26, 48, 0.72);
-  --card-foreground: #e6e9f5;
-  --popover: #12162b;
-  --popover-foreground: #e6e9f5;
-  --primary: #8b5cf6;
-  --primary-foreground: #0b0e1a;
-  --secondary: #1b2140;
+  --background: #0d1017;
+  --surface: #12161f;
+  --surface-2: #181d29;
+  --surface-3: #1f2534;
+  --foreground: #e8ebf2;
+  --card: #12161f;
+  --card-foreground: #e8ebf2;
+  --popover: #171c28;
+  --popover-foreground: #e8ebf2;
+  --primary: #8b93f8;
+  --primary-foreground: #0d1017;
+  --secondary: #1a2030;
   --secondary-foreground: #c9ceff;
-  --muted: #171c33;
-  --muted-foreground: #8a90a8;
-  --accent: #22d3ee;
+  --muted: #181d29;
+  --muted-foreground: #9aa1b4;
+  --accent: #58c4d6;
   --accent-foreground: #04121a;
   --destructive: #f87171;
-  --destructive-foreground: #0b0e1a;
+  --destructive-foreground: #0d1017;
   --danger: #f87171;
-  --border: rgba(139, 92, 246, 0.22);
-  --input: rgba(139, 92, 246, 0.18);
-  --ring: #8b5cf6;
+  --ok: #6fd39a;
+  --warn: #e2b25a;
+  --info: #8b93f8;
+  --rec: #ff6b60;
+  --border: rgba(148, 163, 214, 0.16);
+  --border-strong: rgba(148, 163, 214, 0.42);
+  --input: rgba(148, 163, 214, 0.42);
+  --ring: rgba(139, 147, 248, 0.6);
+  --overlay: rgba(5, 7, 12, 0.62);
   color-scheme: dark;
 }
 
-/* Fond dégradé + deux halos très diffus. */
 html[data-mode="labo"] body {
-  background-image:
-    radial-gradient(1100px 560px at 12% -10%, rgba(139, 92, 246, 0.22), transparent 70%),
-    radial-gradient(900px 520px at 100% 0%, rgba(34, 211, 238, 0.12), transparent 65%),
-    linear-gradient(160deg, #0b0e1a, #11152a);
-  background-attachment: fixed;
+  background-color: var(--background);
 }
 
-/* Liseré supérieur 2 px violet/cyan animé. */
+/* Liseré fin en haut de fenêtre : un seul trait, sans animation. */
 html[data-mode="labo"] body::before {
   content: "";
   position: fixed;
   inset: 0 0 auto 0;
-  height: 2px;
+  height: 1px;
   z-index: 70;
   pointer-events: none;
-  background: linear-gradient(90deg, #8b5cf6, #22d3ee, #8b5cf6);
-  background-size: 200% 100%;
-  animation: labo-rim 6s linear infinite;
-  box-shadow: 0 0 12px rgba(34, 211, 238, 0.45);
-}
-@keyframes labo-rim {
-  from {
-    background-position: 0% 0;
-  }
-  to {
-    background-position: 200% 0;
-  }
+  background: linear-gradient(90deg, transparent, rgba(139, 147, 248, 0.55), transparent);
 }
 
-/* Grain global 2,5 % (SVG inline, aucune requête réseau). */
-html[data-mode="labo"] body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  opacity: 0.025;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
-}
-
-/* En-tête en verre dépoli. */
-html[data-mode="labo"] main > header {
-  background: rgba(17, 21, 42, 0.62);
-  backdrop-filter: blur(14px) saturate(1.15);
-  border-bottom-color: rgba(139, 92, 246, 0.25);
-}
-
-/* Cartes en verre : bordure qui s'illumine au survol. */
-html[data-mode="labo"] [data-slot="card"] {
-  backdrop-filter: blur(10px);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
-}
-html[data-mode="labo"] [data-slot="card"]:hover {
-  border-color: rgba(34, 211, 238, 0.45);
-  box-shadow:
-    0 0 0 1px rgba(139, 92, 246, 0.25),
-    0 18px 40px -24px rgba(34, 211, 238, 0.35);
-}
-
-/* Barre latérale : teinte, logo en dégradé, deux halos qui dérivent. */
 html[data-mode="labo"] [data-app-sidebar] {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(180deg, #12162b, #0c1020);
-  box-shadow: inset -1px 0 0 rgba(139, 92, 246, 0.18);
+  background: #0f131c;
+  box-shadow: inset -1px 0 0 rgba(148, 163, 214, 0.14);
 }
-html[data-mode="labo"] [data-app-sidebar]::before,
-html[data-mode="labo"] [data-app-sidebar]::after {
-  content: "";
-  position: absolute;
-  width: 240px;
-  height: 240px;
-  border-radius: 50%;
-  filter: blur(60px);
-  opacity: 0.5;
-  pointer-events: none;
-  z-index: 0;
-}
-html[data-mode="labo"] [data-app-sidebar]::before {
-  top: -60px;
-  left: -80px;
-  background: #8b5cf6;
-  animation: labo-drift-a 18s ease-in-out infinite alternate;
-}
-html[data-mode="labo"] [data-app-sidebar]::after {
-  bottom: -80px;
-  right: -70px;
-  background: #22d3ee;
-  animation: labo-drift-b 24s ease-in-out infinite alternate;
-}
-@keyframes labo-drift-a {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(60px, 40px, 0);
-  }
-}
-@keyframes labo-drift-b {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(-50px, -30px, 0);
-  }
-}
-
-html[data-mode="labo"] [data-app-sidebar] > div:first-child {
-  position: relative;
-  z-index: 1;
-  background: linear-gradient(90deg, #8b5cf6, #22d3ee);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  letter-spacing: 0.06em;
-}
-html[data-mode="labo"] [data-app-sidebar] nav {
-  position: relative;
-  z-index: 1;
-}
-html[data-mode="labo"] [data-app-sidebar] nav a {
-  animation: labo-nav-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: 0.36s;
-}
-html[data-mode="labo"] [data-app-sidebar] nav a:nth-child(2) {
-  animation-delay: 0.4s;
-}
-html[data-mode="labo"] [data-app-sidebar] nav a:nth-child(3) {
-  animation-delay: 0.44s;
-}
-html[data-mode="labo"] [data-app-sidebar] nav a:nth-child(4) {
-  animation-delay: 0.48s;
-}
-html[data-mode="labo"] [data-app-sidebar] nav a:nth-child(5) {
-  animation-delay: 0.52s;
-}
-@keyframes labo-nav-in {
-  from {
-    opacity: 0;
-    transform: translateX(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* Badge LABO : arrive en glissant, point qui respire. */
-html[data-mode="labo"] .labo-badge {
-  animation: labo-badge-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes labo-badge-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
+/* Point du badge LABO : respiration discrète. */
 .labo-dot {
   animation: labo-breath 2.4s ease-in-out infinite;
 }
@@ -378,126 +500,52 @@ html[data-mode="labo"] .labo-badge {
   }
 }
 
-/* Voile de transition (components/LaboTransition.svelte). */
+/* Voile de transition (components/LaboTransition.svelte).
+   La timeline est publiée par lib/labo.svelte.ts (--labo-cover, --labo-hold,
+   --labo-reveal) pour que la bascule de palette et le fondu ne dérivent jamais
+   l'un de l'autre :
+   1. closing : fondu court vers le scrim graphite ;
+   2. holding : voile opaque — la palette bascule dessous ;
+   3. opening : fondu de retour sur le nouveau thème.
+   L'état de base est opaque : même si la phase bascule une frame trop tôt,
+   rien de l'ancienne palette ne transparaît. */
 .labo-veil {
   position: fixed;
   inset: 0;
   z-index: 100;
   overflow: hidden;
   pointer-events: none;
+  background: #0d1017;
+  opacity: 1;
 }
-.labo-veil[data-phase="opening"] {
-  animation: labo-veil-dissolve 0.4s ease-in both;
-}
-@keyframes labo-veil-dissolve {
-  to {
-    opacity: 0;
-  }
-}
-
 .labo-slats {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template-rows: repeat(9, 1fr);
+  background: #0d1017;
 }
-.labo-slats span {
-  background: linear-gradient(180deg, #0a0d18, #141830);
-  border-block: 1px solid rgba(139, 92, 246, 0.14);
-  transform-origin: top;
+.labo-veil[data-phase="closing"] {
+  animation: labo-veil-in var(--labo-cover, 120ms) cubic-bezier(0.2, 0, 0, 1) both;
 }
-.labo-veil[data-phase="closing"] .labo-slats span {
-  animation: labo-slat-close 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--i) * 24ms);
+.labo-veil[data-phase="holding"] {
+  opacity: 1;
 }
-.labo-veil[data-phase="opening"] .labo-slats span {
-  animation: labo-slat-open 0.42s ease-in both;
-  animation-delay: calc(var(--i) * 20ms);
+.labo-veil[data-phase="opening"] {
+  animation: labo-veil-out var(--labo-reveal, 180ms) cubic-bezier(0.4, 0, 0.2, 1) both;
 }
-@keyframes labo-slat-close {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-@keyframes labo-slat-open {
-  from {
-    transform: scaleY(1);
-  }
-  to {
-    transform: scaleY(0);
-  }
-}
-
-/* Iris circulaire depuis l'interrupteur (--labo-x / --labo-y). */
-.labo-iris {
-  position: absolute;
-  left: var(--labo-x, 50%);
-  top: var(--labo-y, 50%);
-  width: 220vmax;
-  height: 220vmax;
-  margin: -110vmax;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(139, 92, 246, 0.55) 0%,
-    rgba(34, 211, 238, 0.18) 45%,
-    transparent 70%
-  );
-  transform: scale(0.02);
-}
-.labo-veil[data-phase="closing"][data-direction="in"] .labo-iris {
-  animation: labo-iris-grow 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.labo-veil[data-phase="closing"][data-direction="out"] .labo-iris {
-  animation: labo-iris-shrink 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.labo-veil[data-phase="opening"] .labo-iris {
-  opacity: 0;
-}
-@keyframes labo-iris-grow {
-  from {
-    transform: scale(0.02);
-    opacity: 0.9;
-  }
-  to {
-    transform: scale(1);
-    opacity: 0.35;
-  }
-}
-@keyframes labo-iris-shrink {
-  from {
-    transform: scale(1);
-    opacity: 0.45;
-  }
-  to {
-    transform: scale(0.02);
-    opacity: 0.9;
-  }
-}
-
-.labo-mark {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 1.1rem;
-  letter-spacing: 0.5em;
-  text-transform: uppercase;
-  color: rgba(34, 211, 238, 0.9);
-  animation: labo-mark 0.9s ease-out both;
-}
-@keyframes labo-mark {
+@keyframes labo-veil-in {
   from {
     opacity: 0;
-    letter-spacing: 0.8em;
   }
   to {
     opacity: 1;
-    letter-spacing: 0.5em;
+  }
+}
+@keyframes labo-veil-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -510,28 +558,8 @@ html[data-boot="labo"] #nju-boot {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: radial-gradient(circle at 50% 45%, rgba(27, 33, 64, 0.95), #0b0e1a 72%);
+  background: #0d1017;
 }
-html[data-boot="labo"] #nju-boot::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 40%, rgba(34, 211, 238, 0.32) 50%, transparent 60%);
-  background-size: 250% 100%;
-  animation: labo-shimmer 0.6s ease-out both;
-}
-@keyframes labo-shimmer {
-  from {
-    background-position: 130% 0;
-  }
-  to {
-    background-position: -40% 0;
-  }
-}
-html[data-boot="labo"] [data-app-sidebar] nav a {
-  animation: none;
-}
-
 /* Fondu de sortie du rideau (classe posée par lib/labo.svelte.ts). */
 #nju-boot.is-leaving {
   display: block;
@@ -539,8 +567,8 @@ html[data-boot="labo"] [data-app-sidebar] nav a {
   inset: 0;
   z-index: 200;
   pointer-events: none;
-  background: #0b0e1a;
-  animation: labo-boot-out 0.28s ease-out both;
+  background: #0d1017;
+  animation: labo-boot-out 0.22s ease-out both;
 }
 @keyframes labo-boot-out {
   to {
@@ -548,19 +576,11 @@ html[data-boot="labo"] [data-app-sidebar] nav a {
   }
 }
 
-/* Accessibilité : mouvement réduit = aucun voile animé ni aurora. */
+/* Accessibilité : mouvement réduit = aucun voile animé ni respiration. */
 @media (prefers-reduced-motion: reduce) {
   .labo-veil,
-  .labo-slats span,
-  .labo-iris,
-  .labo-mark,
-  .labo-dot,
-  .labo-badge,
-  html[data-mode="labo"] body::before,
-  html[data-mode="labo"] [data-app-sidebar] nav a,
-  html[data-mode="labo"] [data-app-sidebar]::before,
-  html[data-mode="labo"] [data-app-sidebar]::after,
-  html[data-boot="labo"] #nju-boot::after {
+  .labo-slats,
+  .labo-dot {
     animation: none !important;
   }
 }
@@ -573,104 +593,115 @@ html[data-boot="labo"] [data-app-sidebar] nav a {
    La palette « nju » n'a pas de bloc : ce sont les valeurs de base.
    --------------------------------------------------------------------------- */
 html[data-palette="ocean"] {
-  --primary: oklch(0.56 0.13 200);
+  --primary: oklch(0.50 0.11 215);
   --primary-foreground: #fff;
-  --accent: oklch(0.56 0.13 200);
+  --accent: oklch(0.50 0.11 215);
   --accent-foreground: #fff;
-  --ring: oklch(0.56 0.13 200 / 0.5);
+  --ring: oklch(0.50 0.11 215 / 0.55);
+  --info: oklch(0.50 0.11 215);
 }
 
 html.dark[data-palette="ocean"],
 html[data-mode="labo"][data-palette="ocean"] {
-  --primary: oklch(0.75 0.12 200);
+  --primary: oklch(0.78 0.105 205);
   --primary-foreground: #04201f;
-  --accent: oklch(0.75 0.12 200);
+  --accent: oklch(0.78 0.105 205);
   --accent-foreground: #04201f;
-  --ring: oklch(0.75 0.12 200 / 0.5);
+  --ring: oklch(0.78 0.105 205 / 0.55);
+  --info: oklch(0.78 0.105 205);
 }
 
 html[data-palette="foret"] {
-  --primary: oklch(0.52 0.13 150);
+  --primary: oklch(0.46 0.105 152);
   --primary-foreground: #fff;
-  --accent: oklch(0.52 0.13 150);
+  --accent: oklch(0.46 0.105 152);
   --accent-foreground: #fff;
-  --ring: oklch(0.52 0.13 150 / 0.5);
+  --ring: oklch(0.46 0.105 152 / 0.55);
+  --info: oklch(0.46 0.105 152);
 }
 
 html.dark[data-palette="foret"],
 html[data-mode="labo"][data-palette="foret"] {
-  --primary: oklch(0.76 0.14 148);
+  --primary: oklch(0.78 0.12 150);
   --primary-foreground: #06180f;
-  --accent: oklch(0.76 0.14 148);
+  --accent: oklch(0.78 0.12 150);
   --accent-foreground: #06180f;
-  --ring: oklch(0.76 0.14 148 / 0.5);
+  --ring: oklch(0.78 0.12 150 / 0.55);
+  --info: oklch(0.78 0.12 150);
 }
 
 html[data-palette="braise"] {
-  --primary: oklch(0.6 0.16 45);
+  --primary: oklch(0.54 0.145 48);
   --primary-foreground: #fff;
-  --accent: oklch(0.6 0.16 45);
+  --accent: oklch(0.54 0.145 48);
   --accent-foreground: #fff;
-  --ring: oklch(0.6 0.16 45 / 0.5);
+  --ring: oklch(0.54 0.145 48 / 0.55);
+  --info: oklch(0.54 0.145 48);
 }
 
 html.dark[data-palette="braise"],
 html[data-mode="labo"][data-palette="braise"] {
-  --primary: oklch(0.78 0.14 55);
+  --primary: oklch(0.80 0.13 60);
   --primary-foreground: #1c0f04;
-  --accent: oklch(0.78 0.14 55);
+  --accent: oklch(0.80 0.13 60);
   --accent-foreground: #1c0f04;
-  --ring: oklch(0.78 0.14 55 / 0.5);
+  --ring: oklch(0.80 0.13 60 / 0.55);
+  --info: oklch(0.80 0.13 60);
 }
 
 html[data-palette="amethyste"] {
-  --primary: oklch(0.55 0.2 300);
+  --primary: oklch(0.50 0.17 300);
   --primary-foreground: #fff;
-  --accent: oklch(0.55 0.2 300);
+  --accent: oklch(0.50 0.17 300);
   --accent-foreground: #fff;
-  --ring: oklch(0.55 0.2 300 / 0.5);
+  --ring: oklch(0.50 0.17 300 / 0.55);
+  --info: oklch(0.50 0.17 300);
 }
 
 html.dark[data-palette="amethyste"],
 html[data-mode="labo"][data-palette="amethyste"] {
-  --primary: oklch(0.76 0.14 300);
+  --primary: oklch(0.78 0.12 300);
   --primary-foreground: #170a1f;
-  --accent: oklch(0.76 0.14 300);
+  --accent: oklch(0.78 0.12 300);
   --accent-foreground: #170a1f;
-  --ring: oklch(0.76 0.14 300 / 0.5);
+  --ring: oklch(0.78 0.12 300 / 0.55);
+  --info: oklch(0.78 0.12 300);
 }
 
 html[data-palette="rose"] {
-  --primary: oklch(0.58 0.19 355);
+  --primary: oklch(0.51 0.17 358);
   --primary-foreground: #fff;
-  --accent: oklch(0.58 0.19 355);
+  --accent: oklch(0.51 0.17 358);
   --accent-foreground: #fff;
-  --ring: oklch(0.58 0.19 355 / 0.5);
+  --ring: oklch(0.51 0.17 358 / 0.55);
+  --info: oklch(0.51 0.17 358);
 }
 
 html.dark[data-palette="rose"],
 html[data-mode="labo"][data-palette="rose"] {
-  --primary: oklch(0.76 0.14 358);
+  --primary: oklch(0.78 0.125 358);
   --primary-foreground: #1f0710;
-  --accent: oklch(0.76 0.14 358);
+  --accent: oklch(0.78 0.125 358);
   --accent-foreground: #1f0710;
-  --ring: oklch(0.76 0.14 358 / 0.5);
+  --ring: oklch(0.78 0.125 358 / 0.55);
+  --info: oklch(0.78 0.125 358);
 }
 
 html[data-palette="sable"] {
-  --primary: oklch(0.62 0.12 80);
+  --primary: oklch(0.52 0.10 80);
   --primary-foreground: #fff;
-  --accent: oklch(0.62 0.12 80);
+  --accent: oklch(0.52 0.10 80);
   --accent-foreground: #fff;
-  --ring: oklch(0.62 0.12 80 / 0.5);
+  --ring: oklch(0.52 0.10 80 / 0.55);
+  --info: oklch(0.52 0.10 80);
 }
 
 html.dark[data-palette="sable"],
 html[data-mode="labo"][data-palette="sable"] {
-  --primary: oklch(0.82 0.13 85);
+  --primary: oklch(0.82 0.12 85);
   --primary-foreground: #171205;
-  --accent: oklch(0.82 0.13 85);
+  --accent: oklch(0.82 0.12 85);
   --accent-foreground: #171205;
-  --ring: oklch(0.82 0.13 85 / 0.5);
+  --ring: oklch(0.82 0.12 85 / 0.55);
+  --info: oklch(0.82 0.12 85);
 }
-

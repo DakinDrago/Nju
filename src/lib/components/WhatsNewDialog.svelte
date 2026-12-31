@@ -32,8 +32,8 @@
   <DialogContent class="sm:max-w-lg">
     <DialogHeader>
       <div class="flex items-center gap-3">
-        <div class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <Sparkles class="size-4" />
+        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 text-primary">
+          <Sparkles class="size-4" aria-hidden="true" />
         </div>
         <div class="min-w-0">
           <DialogTitle>Nouveautés</DialogTitle>
@@ -61,14 +61,14 @@
           {#each release.sections as section}
             {@const Icon = sectionIcons[section.title] ?? Sparkles}
             <div class="space-y-1.5">
-              <h4 class="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                <Icon class="size-3.5" />
+              <h4 class="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.02em] text-muted-foreground">
+                <Icon class="size-3.5" aria-hidden="true" />
                 {section.title}
               </h4>
               <ul class="space-y-1.5">
                 {#each section.items as item}
                   <li class="flex gap-2 text-sm leading-relaxed">
-                    <span class="mt-2 size-1 shrink-0 rounded-full bg-primary/60"></span>
+                    <span class="mt-2 size-1 shrink-0 rounded-full bg-border-strong" aria-hidden="true"></span>
                     <span>{item}</span>
                   </li>
                 {/each}
@@ -79,7 +79,7 @@
       {/each}
     </div>
 
-    <DialogFooter class="gap-2 bg-transparent">
+    <DialogFooter class="gap-2">
       <Button variant="ghost" onclick={() => whatsNew.later()}>Plus tard</Button>
       <Button onclick={() => whatsNew.dismiss()}>J'ai compris</Button>
     </DialogFooter>

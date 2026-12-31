@@ -38,19 +38,19 @@
   }
 </script>
 
-<div class="flex flex-wrap items-center gap-2 rounded-lg border p-2 text-xs">
-  <span class="text-muted-foreground">Sur le filtre courant :</span>
-  <Button size="sm" variant="outline" class="h-7" onclick={() => run("accept")} disabled={busy || batch.total === 0}>
-    <CheckCheck class="mr-1 h-3 w-3" /> Valider l'original
+<div class="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs">
+  <span class="mr-1 text-muted-foreground">Sur le filtre courant :</span>
+  <Button size="sm" variant="outline" onclick={() => run("accept")} disabled={busy || batch.total === 0}>
+    <CheckCheck class="size-3.5" aria-hidden="true" /> Valider l'original
   </Button>
-  <Button size="sm" variant="outline" class="h-7" onclick={() => run("retry")} disabled={busy || batch.total === 0}>
-    <RotateCcw class="mr-1 h-3 w-3" /> Réessayer les échecs
+  <Button size="sm" variant="outline" onclick={() => run("retry")} disabled={busy || batch.total === 0}>
+    <RotateCcw class="size-3.5" aria-hidden="true" /> Réessayer les échecs
   </Button>
 
   <AlertDialog>
     <AlertDialogTrigger>
-      <Button size="sm" variant="outline" class="h-7" disabled={busy || batch.total === 0}>
-        <Eraser class="mr-1 h-3 w-3" /> Effacer les résultats
+      <Button size="sm" variant="outline" disabled={busy || batch.total === 0}>
+        <Eraser class="size-3.5" aria-hidden="true" /> Effacer les résultats
       </Button>
     </AlertDialogTrigger>
     <AlertDialogContent>
@@ -70,8 +70,8 @@
 
   <AlertDialog>
     <AlertDialogTrigger>
-      <Button size="sm" variant="ghost" class="h-7 text-danger" disabled={busy || batch.total === 0}>
-        <Trash2 class="mr-1 h-3 w-3" /> Retirer du lot
+      <Button size="sm" variant="ghost" class="ml-auto text-muted-foreground hover:text-danger" disabled={busy || batch.total === 0}>
+        <Trash2 class="size-3.5" aria-hidden="true" /> Retirer du lot
       </Button>
     </AlertDialogTrigger>
     <AlertDialogContent>
@@ -84,7 +84,7 @@
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>Annuler</AlertDialogCancel>
-        <AlertDialogAction onclick={() => run("delete")}>Retirer</AlertDialogAction>
+        <AlertDialogAction variant="destructive" size="sm" onclick={() => run("delete")}>Retirer</AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
