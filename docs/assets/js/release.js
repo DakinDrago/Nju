@@ -7,7 +7,9 @@
     var SYSTEMES = {
         windows: { nom: 'Windows', fichiers: /\.exe$/i },
         linux: { nom: 'Linux', fichiers: /\.(AppImage|deb|rpm)$/i },
-        mac: { nom: 'macOS', fichiers: /\.(dmg|pkg)$/i }
+        mac: { nom: 'macOS', fichiers: /\.(dmg|pkg)$/i },
+        'mac-arm': { nom: 'macOS (Apple Silicon)', fichiers: /\.(dmg|pkg)$/i, arch: /(aarch64|arm64)/i },
+        'mac-intel': { nom: 'macOS (Intel)', fichiers: /\.(dmg|pkg)$/i, arch: /(x64|x86_64|intel)/i }
     };
 
     function lireCache() {
@@ -74,9 +76,13 @@
 
         // Boutons de téléchargement par système
         document.querySelectorAll('[data-assets]').forEach(function (zone) {
-            var motif = SYSTEMES[zone.dataset.assets].fichiers;
+            var systeme = SYSTEMES[zone.dataset.assets];
+            var motif = systeme.fichiers;
+            var arch = systeme.arch;
             zone.textContent = '';
-            assets.filter(function (a) { return motif.test(a.name); }).forEach(function (asset) {
+            assets.filter(function (a) {
+                return motif.test(a.name) && (!arch || arch.test(a.name));
+            }).forEach(function (asset) {
                 var a = lien(asset, 'action-btn btn-secondary');
                 var extension = asset.name.slice(asset.name.lastIndexOf('.'));
                 var mo = (asset.size / 1048576).toFixed(1);
@@ -98,9 +104,12 @@
             var systeme = SYSTEMES[cle];
             bilingue(bouton, 'Télécharger pour ' + systeme.nom, 'Download for ' + systeme.nom);
             var choix = assets.filter(function (a) { return systeme.fichiers.test(a.name); });
-            // Linux a plusieurs formats : on mène à la liste plutôt que d'en choisir un.
+            // Linux a plusieurs formats et macOS deux architectures : on mène
+            // à la liste plutôt que de choisir un fichier au hasard.
             if (cle === 'linux') bouton.href = bouton.dataset.linux;
-            else if (choix.length) {
+            else if (cle === 'mac') {
+                bouton.href = bouton.dataset.mac || 'pages/telecharger.html#mac';
+            } else if (choix.length) {
                 var prefere = choix.find(function (a) { return /\.(exe|dmg)$/i.test(a.name); }) || choix[0];
                 bouton.href = prefere.browser_download_url;
             }

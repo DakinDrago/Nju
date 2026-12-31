@@ -3,6 +3,8 @@
 
 use serde_json::Value;
 
+use crate::asr::lm::{CtcTokens, LmParams, TokenPiece, WordLm, decode_beam_lm};
+
 /// Métadonnées exportées par `export_onnx.py` (meta.json + vocab.json).
 pub struct Meta {
     pub vocab_size: usize,
@@ -210,6 +212,42 @@ pub fn split_chunks(audio: &[f32], sr: u32, max_s: f32) -> Vec<(usize, usize)> {
     }
     out.push((start, audio.len()));
     out
+}
+
+impl CtcTokens for Meta {
+    fn piece(&self, id: usize) -> TokenPiece {
+        let tok = self.tokens.get(id).map(String::as_str).unwrap_or("");
+        if !self.delimiter.is_empty() && tok == self.delimiter {
+            return TokenPiece {
+                bytes: Vec::new(),
+                starts_word: true,
+            };
+        }
+        TokenPiece {
+            bytes: tok.as_bytes().to_vec(),
+            starts_word: tok.starts_with(' '),
+        }
+    }
+
+    fn decode(&self, tokens: &[usize]) -> String {
+        let mut out = String::new();
+        for &id in tokens {
+            if id == self.pad_id {
+                continue;
+            }
+            if let Some(tok) = self.tokens.get(id) {
+                out.push_str(tok);
+            }
+        }
+        out.replace(&self.delimiter, " ").trim().to_string()
+    }
+}
+
+/// Décodage CTC par faisceau avec un modèle de langue KenLM (Wav2Vec2).
+pub fn decode_with_lm(logits: &[f32], meta: &Meta, lm: &WordLm, params: &LmParams) -> String {
+    let vocab = meta.vocab_size;
+    let frames = logits.len() / vocab.max(1);
+    decode_beam_lm(logits, frames, vocab, meta.pad_id, true, meta, lm, params)
 }
 
 /// Décodage CTC glouton, identique à `processor.batch_decode(argmax(logits))` :

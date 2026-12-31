@@ -347,7 +347,15 @@ fn ensure_ort_dylib() -> Result<(), String> {
     // est embarqué tel quel dans les paquets.
     let profile_ok =
         wanted.iter().all(|n| profile_dir.join(n).exists()) && same_stamp(&profile_dir);
-    let res_ok = wanted.iter().all(|n| res_dir.join(n).exists());
+    // `ort-dylibs/` est partagé entre les targets macOS : vérifier aussi que
+    // son contenu correspond au profil courant, sinon un build arm64 puis
+    // x86_64 (ou l'inverse) empaqueterait la dylib de l'autre architecture.
+    let res_ok = profile_ok
+        && wanted.iter().all(|n| {
+            fs::read(res_dir.join(n))
+                .map(|b| Some(b) == fs::read(profile_dir.join(n)).ok())
+                .unwrap_or(false)
+        });
     if profile_ok && res_ok {
         return Ok(());
     }

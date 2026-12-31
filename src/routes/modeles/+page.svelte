@@ -32,7 +32,7 @@
     const dir = await open({
       directory: true,
       multiple: false,
-      title: "Choisis le dossier exporté (model.onnx, vocab.json, meta.json)",
+      title: "Choisis le dossier du modèle local (Wav2Vec2, Zipformer ou Whisper)",
     });
     if (typeof dir !== "string") return;
     importing = true;
@@ -236,7 +236,11 @@
                     <Badge variant="secondary" class="text-xs">Actif</Badge>
                   {/if}
                 </div>
-                <div class="mt-1 text-xs text-muted-foreground">{m.sizeMb} Mo · hors ligne, l'audio reste sur cet ordinateur</div>
+                <div class="mt-1 text-xs text-muted-foreground">
+                  {m.architectureLabel} · {m.sizeMb} Mo
+                  {#if m.lm} · LM : {m.lm}{/if}
+                  · hors ligne, l'audio reste sur cet ordinateur
+                </div>
                 <div class="mt-1 text-xs text-muted-foreground">{st.message}</div>
                 {#if st.state === "unknown" && engines.lastError[key]}
                   <div class="mt-1 text-xs text-destructive">Dernier échec : {engines.lastError[key]}</div>
@@ -301,8 +305,8 @@
           <CardContent class="p-6 text-center">
             <p class="text-sm text-muted-foreground">Aucun modèle local installé.</p>
             <p class="mt-2 text-sm text-muted-foreground">
-              Exporte-en un avec <code class="bg-secondary text-secondary-foreground px-1 rounded">export_onnx.py</code>, puis clique sur « Importer un modèle » et choisis le dossier
-              <code class="bg-secondary text-secondary-foreground px-1 rounded">export/mon-modele</code>.
+              Importe un dossier Wav2Vec2 CTC (exporté avec <code class="bg-secondary text-secondary-foreground px-1 rounded">export_onnx.py</code>),
+              Zipformer CTC ou Whisper (export ONNX Optimum), puis clique sur « Importer un modèle ».
             </p>
             <p class="mt-2 break-all text-xs text-muted-foreground">Dossier des modèles : {engines.modelsDir || "…"}</p>
           </CardContent>

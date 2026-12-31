@@ -17,8 +17,8 @@ peut aussi être utilisé.
 - **Enregistrement micro** avec raccourci global configurable
   (`Ctrl+Shift+Space` par défaut), utilisable depuis n'importe quelle application.
 - **Import audio** par glisser-déposer ou sélection de fichier.
-- **Deux moteurs** : modèle local ONNX (wav2vec2 CTC) ou serveur compatible
-  OpenAI (`POST /v1/audio/transcriptions`).
+- **Deux moteurs** : modèle local ONNX (Wav2Vec2 CTC, Zipformer CTC ou Whisper)
+  ou serveur compatible OpenAI (`POST /v1/audio/transcriptions`).
 - **Accélération matérielle** : DirectML sous Windows, WebGPU sous Linux,
   CoreML sous macOS, avec repli automatique sur le CPU.
 - **Historique** : audio, texte original, texte corrigé, statut et recherche.
@@ -38,6 +38,7 @@ peut aussi être utilisé.
 | Windows 10/11 x64 | NSIS `.exe` | DirectML, CPU |
 | Linux x64 | AppImage, `.deb`, `.rpm` | WebGPU, CPU |
 | macOS Apple Silicon | `.pkg`, `.dmg` | CoreML, CPU |
+| macOS Intel | `.pkg`, `.dmg` | CoreML, CPU |
 
 > Les binaires ne sont pas encore signés. Windows SmartScreen et macOS
 > Gatekeeper peuvent donc afficher un avertissement au premier lancement.
@@ -61,6 +62,10 @@ bloque l'exécution, clique sur **Informations complémentaires**, puis
 
 ### macOS
 
+Deux paquets sont publiés : **Apple Silicon** (puce Apple M1, M2, M3, M4…) et
+**Intel** (processeur Intel x86_64). Pour savoir lequel choisir, ouvre le menu
+Pomme → **À propos de ce Mac**. macOS 13.3 ou plus récent est requis.
+
 - **`.pkg`** : installe l'application dans `/Applications`.
 - **`.dmg`** : ouvre l'image et glisse `to-nju.app` dans le dossier
   **Applications**.
@@ -77,8 +82,8 @@ ou configurer un serveur avant de pouvoir transcrire (voir ci-dessous).
 ## Démarrage rapide
 
 1. Ouvre **Modèles**.
-2. Importe un dossier de modèle exporté (`model.onnx`, `vocab.json`,
-   `meta.json`) ou ajoute un serveur compatible OpenAI.
+2. Importe un dossier de modèle local reconnu (Wav2Vec2 CTC, Zipformer CTC ou
+   Whisper) ou ajoute un serveur compatible OpenAI.
 3. Clique sur **Charger**.
 4. Dans **Nouveau**, enregistre avec le bouton ou le raccourci global, ou
    dépose un fichier audio.
@@ -89,20 +94,65 @@ ou configurer un serveur avant de pouvoir transcrire (voir ci-dessous).
 
 ### Modèle local ONNX
 
-Le moteur local exécute un modèle wav2vec2 (CTC) exporté en ONNX, sans Python ni
-serveur. Pour correctement fonctionner, un modèle est un sous-dossier du dossier `models/` de l'application et
-doit contenir :
+Le moteur local exécute un modèle ASR exporté en ONNX avec `ort`, sans Python
+ni serveur. Trois architectures sont reconnues automatiquement à partir du
+contenu du dossier :
+
+- **Wav2Vec2 CTC** — fichiers produits par `export_onnx.py` :
+
+  ```text
+  mon-modele/
+  ├── model.onnx
+  ├── model.onnx.data   # optionnel, pour les modèles à poids externes
+  ├── vocab.json
+  └── meta.json
+  ```
+
+- **Zipformer CTC (hors ligne)** — export sherpa-onnx de type
+  `sherpa-onnx-zipformer-ctc-*` (sans dépendance à sherpa-onnx) :
+
+  ```text
+  mon-modele/
+  ├── model.onnx        # ou variante quantifiée (model.int8.onnx…)
+  └── tokens.txt
+  ```
+
+- **Whisper (export Optimum ONNX)** — avec `onnx/` ou fichiers à la racine :
+
+  ```text
+  mon-modele/
+  ├── config.json
+  ├── tokenizer.json
+  ├── generation_config.json   # optionnel
+  └── onnx/
+      ├── encoder_model.onnx
+      └── decoder_model_merged.onnx   # ou decoder_model + decoder_with_past_model
+  ```
+
+  Les variantes quantifiées (`*_quantized.onnx`, `*_int8.onnx`…) sont
+  reconnues. Le modèle multilingue détecte la langue automatiquement si aucune
+  langue n'est imposée par la configuration ; les horodatages ne sont pas
+  générés.
+
+**Modèle de langue KenLM (n-gram)** — pour Wav2Vec2 CTC et Zipformer CTC
+uniquement (Whisper conserve son modèle de langue interne). Place un fichier
+KenLM dans le dossier du modèle :
 
 ```text
 mon-modele/
 ├── model.onnx
-├── model.onnx.data   # optionnel, pour les modèles à poids externes
-├── vocab.json
-└── meta.json
+├── tokens.txt          # ou vocab.json + meta.json pour Wav2Vec2
+└── lm.bin              # ou lm.arpa, kenlm.bin/.arpa, language_model.bin/.arpa
 ```
 
-Ces fichiers sont produits par `export_onnx.py`, le script d'export
-wav2vec2 (CTC) vers ONNX.
+Un unique fichier `.bin` ou `.arpa` du dossier est aussi reconnu
+automatiquement. Le décodage utilise alors une recherche en faisceau CTC avec
+fusion superficielle du modèle de langue ; sans LM, le décodage glouton reste
+inchangé. Les réglages **Poids LM**, **Bonus mot** et **Beam CTC** sont dans
+**Paramètres → Transcription**, et le nom du LM détecté est affiché sur la
+carte du modèle dans **Modèles**.
+
+Les longs audios sont découpés automatiquement (30 s maximum pour Whisper).
 
 À l'import, deux modes sont proposés :
 
@@ -296,7 +346,9 @@ bun run tauri dev      # application en mode développement
 bun run check          # vérification TypeScript/Svelte
 bun run build          # build du frontend seul
 bun run tauri build    # installateur de la plateforme courante
-bun run build:mac      # macOS : .app + .dmg + .pkg (macOS uniquement)
+bun run build:mac           # macOS : .app + .dmg + .pkg pour l'architecture hôte
+bun run build:mac:arm64     # macOS : paquets Apple Silicon (macOS uniquement)
+bun run build:mac:intel     # macOS : paquets Intel x86_64 (macOS uniquement)
 ```
 
 ### Notes de build
@@ -308,10 +360,13 @@ bun run build:mac      # macOS : .app + .dmg + .pkg (macOS uniquement)
   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), `tauri build` produit quand même les
   paquets, mais se termine en erreur faute de pouvoir signer l'updater.
 - Le paquet macOS `.pkg` est fabriqué par `scripts/make-macos-pkg.sh` à partir
-  du `.app` produit par Tauri. Il n'est pas signé.
+  du `.app` produit par Tauri (`.pkg` Apple Silicon et Intel séparés). Il n'est
+  pas signé.
 - Les releases sont déclenchées par un tag `v*`. Le workflow GitHub Actions
-  construit Windows, Linux et macOS, crée la release, publie les paquets et
-  génère `latest.json` pour les mises à jour.
+  construit Windows, Linux, macOS Apple Silicon et macOS Intel, crée la release,
+  publie les paquets et génère `latest.json` pour les mises à jour. Les jobs de
+  release sont sérialisés (`max-parallel: 1`) pour que `latest.json` contienne
+  bien toutes les plateformes, dont `darwin-x86_64`.
 
 ### Structure du dépôt
 
@@ -355,14 +410,21 @@ liste des micros.
 
 **Le GPU est indisponible.** Passe en mode **Auto** ou **CPU**. Sous Windows,
 vérifie le pilote DirectX 12 et la présence de DirectML ; sous Linux, le support
-WebGPU ; sous macOS, une version récente de macOS sur Apple Silicon.
+WebGPU ; sous macOS, une version récente de macOS (13.3+) sur Apple Silicon ou
+Intel.
 
-**Le modèle est refusé.** Vérifie que le dossier contient bien `model.onnx`,
-`vocab.json` et `meta.json`, et que le modèle a été exporté avec une version
-compatible d'`export_onnx.py`.
+**Le modèle est refusé.** Vérifie que le dossier correspond à l'une des
+dispositions ci-dessus : Wav2Vec2 (`model.onnx`, `vocab.json`, `meta.json`),
+Zipformer (`model.onnx`, `tokens.txt`) ou Whisper (`config.json`,
+`tokenizer.json` et encodeur/décodeur ONNX). Pour Wav2Vec2, le modèle doit avoir
+été exporté avec une version compatible d'`export_onnx.py`.
 
 **Un long audio échoue ou sature la mémoire.** Réduis la durée maximale par
 morceau dans les paramètres et relance la transcription.
+
+**Le modèle de langue KenLM ne se charge pas.** Vérifie que `lm.bin` est un
+modèle binaire KenLM valide (ou `lm.arpa` un fichier ARPA), et non un fichier
+ONNX ou un autre format. Retire le fichier pour revenir au décodage sans LM.
 
 **La fenêtre se ferme au démarrage sous Linux.** Le renderer DMABUF de
 WebKitGTK est désactivé automatiquement. Tu peux aussi définir

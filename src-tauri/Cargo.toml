@@ -52,6 +52,9 @@ rusqlite = { version = "0.37", features = ["bundled", "collation"] }
 # évite de charger tout le fichier dans la WebView et de le décoder en mémoire JS.
 symphonia = { version = "0.5.4", default-features = false, features = ["aac", "aiff", "isomp4", "mp3", "flac", "ogg", "vorbis", "wav", "pcm"] }
 tauri-plugin-process = "2"
+realfft = "3"
+# KenLM (n-gram) pour le décodage CTC avec modèle de langue (.arpa / .bin).
+kenlm-rs = "0.1.0"
 
 # Chaque OS embarque son EP natif : DirectML (Windows),
 # WebGPU (Linux, .so relinké depuis l'overlay pyke), CoreML (macOS).

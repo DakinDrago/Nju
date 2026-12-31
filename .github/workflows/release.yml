@@ -12,6 +12,9 @@ jobs:
   release:
     strategy:
       fail-fast: false
+      # tauri-action met à jour latest.json en lecture-modification-écriture :
+      # paralléliser les jobs ferait perdre des plateformes (dont darwin-x86_64).
+      max-parallel: 1
       matrix:
         include:
           - os: ubuntu-22.04
@@ -23,6 +26,9 @@ jobs:
           - os: macos-latest
             target: aarch64-apple-darwin
             args: --target aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            args: --target x86_64-apple-darwin
 
     runs-on: ${{ matrix.os }}
 

@@ -1,6 +1,7 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 use tauri::Manager;
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
+mod asr;
 mod audio_import;
 mod batch;
 mod ctc;
@@ -266,6 +267,7 @@ pub fn run() {
             local::unload_local_model,
             local::set_local_device,
             local::set_cpu_threads,
+            local::set_local_lm_params,
             local::cancel_transcription,
             history::save_transcription,
             history::list_history,

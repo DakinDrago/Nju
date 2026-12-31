@@ -80,6 +80,9 @@
     minRecordSec: { min: 0.1, max: 5, step: 0.1 },
     maxFileMB: { min: 10, max: 512, step: 10 },
     chunkSecs: { min: 5, max: 120, step: 1 },
+    lmWeight: { min: 0, max: 5, step: 0.05 },
+    lmWordBonus: { min: -10, max: 10, step: 0.1 },
+    lmBeamSize: { min: 1, max: 32, step: 1 },
     serverTestTimeout: { min: 1, max: 120, step: 1 },
     serverTranscribeTimeout: { min: 10, max: 1800, step: 10 },
     historyLimit: { min: 10, max: 1000, step: 10 },
@@ -92,6 +95,9 @@
     minRecordSec: String(settings.data.minRecordSec),
     maxFileMB: String(settings.data.maxFileMB),
     chunkSecs: String(settings.data.chunkSecs),
+    lmWeight: String(settings.data.lmWeight),
+    lmWordBonus: String(settings.data.lmWordBonus),
+    lmBeamSize: String(settings.data.lmBeamSize),
     serverTestTimeout: String(settings.data.serverTestTimeout),
     serverTranscribeTimeout: String(settings.data.serverTranscribeTimeout),
     historyLimit: String(settings.data.historyLimit),
@@ -108,6 +114,9 @@
     numDraft.minRecordSec = String(settings.data.minRecordSec);
     numDraft.maxFileMB = String(settings.data.maxFileMB);
     numDraft.chunkSecs = String(settings.data.chunkSecs);
+    numDraft.lmWeight = String(settings.data.lmWeight);
+    numDraft.lmWordBonus = String(settings.data.lmWordBonus);
+    numDraft.lmBeamSize = String(settings.data.lmBeamSize);
     numDraft.serverTestTimeout = String(settings.data.serverTestTimeout);
     numDraft.serverTranscribeTimeout = String(settings.data.serverTranscribeTimeout);
     numDraft.historyLimit = String(settings.data.historyLimit);
@@ -257,6 +266,50 @@
           onblur={() => commitNumber("chunkSecs")}
           onkeydown={(e) => e.key === "Enter" && commitNumber("chunkSecs")}
         />
+      </div>
+      <div class="space-y-3 rounded-lg border border-border p-3">
+        <div>
+          <p class="text-xs font-medium">Modèle de langue KenLM (Wav2Vec2 / Zipformer CTC)</p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            Utilisé si le dossier du modèle contient <code class="rounded bg-secondary px-1 text-secondary-foreground">lm.bin</code>
+            ou <code class="rounded bg-secondary px-1 text-secondary-foreground">lm.arpa</code>.
+          </p>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="space-y-1.5">
+            <Label for="lm-weight" class="text-xs text-muted-foreground">Poids LM</Label>
+            <Input
+              id="lm-weight"
+              type="text"
+              inputmode="decimal"
+              bind:value={numDraft.lmWeight}
+              onblur={() => commitNumber("lmWeight")}
+              onkeydown={(e) => e.key === "Enter" && commitNumber("lmWeight")}
+            />
+          </div>
+          <div class="space-y-1.5">
+            <Label for="lm-word-bonus" class="text-xs text-muted-foreground">Bonus mot</Label>
+            <Input
+              id="lm-word-bonus"
+              type="text"
+              inputmode="decimal"
+              bind:value={numDraft.lmWordBonus}
+              onblur={() => commitNumber("lmWordBonus")}
+              onkeydown={(e) => e.key === "Enter" && commitNumber("lmWordBonus")}
+            />
+          </div>
+          <div class="space-y-1.5">
+            <Label for="lm-beam-size" class="text-xs text-muted-foreground">Beam CTC</Label>
+            <Input
+              id="lm-beam-size"
+              type="text"
+              inputmode="numeric"
+              bind:value={numDraft.lmBeamSize}
+              onblur={() => commitNumber("lmBeamSize")}
+              onkeydown={(e) => e.key === "Enter" && commitNumber("lmBeamSize")}
+            />
+          </div>
+        </div>
       </div>
       <div class="grid grid-cols-2 gap-4">
         <div class="space-y-1.5">

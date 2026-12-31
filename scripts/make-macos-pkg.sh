@@ -6,8 +6,8 @@
 #   bash scripts/make-macos-pkg.sh [target-triple]
 #
 # Sans argument, utilise src-tauri/target/release/bundle/macos (build local).
-# Avec un triplet (ex. aarch64-apple-darwin), utilise le dossier du build
-# correspondant, comme le fait la CI.
+# Avec un triplet (ex. aarch64-apple-darwin ou x86_64-apple-darwin), utilise
+# le dossier du build correspondant, comme le fait la CI.
 #
 # Le paquet n'est pas signé : Gatekeeper affichera un avertissement tant
 # qu'aucun certificat « Developer ID Installer » n'est utilisé.

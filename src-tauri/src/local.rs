@@ -1,6 +1,9 @@
-//! Moteur local : exécute un modèle wav2vec2 (CTC) exporté en ONNX, sans Python ni serveur.
-//! Les modèles sont des sous-dossiers de `<données de l'appli>/models/` contenant
-//! model.onnx (+ model.onnx.data), vocab.json et meta.json (produits par export_onnx.py).
+//! Moteur local : exécute un modèle ASR exporté en ONNX, sans Python ni serveur.
+//! Les modèles sont des sous-dossiers de `<données de l'appli>/models/` :
+//! - wav2vec2 : model.onnx (+ model.onnx.data), vocab.json, meta.json ;
+//! - Zipformer CTC : model.onnx, tokens.txt ;
+//! - Whisper (export Optimum) : encodeur/décodeur ONNX, config.json,
+//!   tokenizer.json (+ generation_config.json facultatif).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -17,19 +20,37 @@ use ort::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+use crate::asr::{
+    self, Architecture, ModelLayout, WhisperDecoder,
+    lm::{LmParams, WordLm},
+    whisper::{WhisperDecoderSessions, WhisperEngine},
+    zipformer::ZipformerCtc,
+};
 use crate::audio_import;
 use crate::ctc::{self, Meta};
 use crate::fsops;
 
 const MAX_CHUNK_SECS: f32 = 25.0;
+const WHISPER_MAX_CHUNK_SECS: f32 = 30.0;
 const MIN_CHUNK_SAMPLES: usize = 1600; // 0,1 s à 16 kHz
+
+enum Engine {
+    Wav2Vec2 {
+        session: Session,
+        meta: Meta,
+        lm: Option<WordLm>,
+    },
+    Zipformer(ZipformerCtc),
+    Whisper(WhisperEngine),
+}
 
 struct Loaded {
     name: String,
-    session: Session,
-    meta: Meta,
+    engine: Engine,
     /// Périphérique réellement utilisé, affiché dans l'interface (« CPU », « GPU »).
     device: String,
+    sample_rate: u32,
+    architecture: Architecture,
 }
 
 /// Un seul modèle chargé à la fois (le précédent est libéré avant d'en charger un autre).
@@ -40,6 +61,8 @@ pub struct LocalState {
     device_mode: Arc<Mutex<String>>,
     /// Threads CPU imposés aux sessions ONNX (None = défaut ORT).
     cpu_threads: Arc<Mutex<Option<usize>>>,
+    /// Paramètres de décodage avec modèle de langue KenLM.
+    lm_params: Arc<Mutex<LmParams>>,
     /// Génération de la transcription en cours : `cancel_transcription`
     /// l'incrémente pour interrompre le découpage après le chunk courant.
     run_id: Arc<Mutex<u64>>,
@@ -51,6 +74,7 @@ impl Default for LocalState {
             slot: Arc::new(Mutex::new(None)),
             device_mode: Arc::new(Mutex::new("auto".to_string())),
             cpu_threads: Arc::new(Mutex::new(None)),
+            lm_params: Arc::new(Mutex::new(LmParams::default())),
             run_id: Arc::new(Mutex::new(0)),
         }
     }
@@ -62,6 +86,10 @@ pub struct LocalModelInfo {
     id: String,
     name: String,
     size_mb: u64,
+    architecture: String,
+    architecture_label: String,
+    /// Nom du fichier KenLM détecté dans le dossier (Wav2Vec2/Zipformer).
+    lm: Option<String>,
 }
 
 fn models_root(app: &AppHandle) -> Result<PathBuf, String> {
@@ -79,17 +107,25 @@ fn model_dir(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
     Ok(models_root(app)?.join(name))
 }
 
-fn dir_size_mb(dir: &Path) -> u64 {
+fn dir_size_bytes(dir: &Path) -> u64 {
     fs::read_dir(dir)
         .map(|rd| {
             rd.flatten()
-                .filter_map(|e| e.metadata().ok())
-                .filter(|m| m.is_file())
-                .map(|m| m.len())
+                .map(|e| {
+                    let path = e.path();
+                    match e.metadata() {
+                        Ok(m) if m.is_file() => m.len(),
+                        Ok(m) if m.is_dir() => dir_size_bytes(&path),
+                        _ => 0,
+                    }
+                })
                 .sum::<u64>()
-                / 1_000_000
         })
         .unwrap_or(0)
+}
+
+fn dir_size_mb(dir: &Path) -> u64 {
+    dir_size_bytes(dir) / 1_000_000
 }
 
 /// Nom de la lib ONNX Runtime partagée par OS.
@@ -335,29 +371,90 @@ fn make_session(
     Ok((session, "CPU".to_string()))
 }
 
+fn load_lm(path: Option<PathBuf>) -> Result<Option<WordLm>, String> {
+    path.map(|p| {
+        WordLm::load(&p)
+            .map_err(|e| format!("Chargement du modèle de langue KenLM impossible : {e}"))
+    })
+    .transpose()
+}
+
 fn load_blocking(
     dir: &Path,
     name: &str,
     mode: &str,
     threads: Option<usize>,
 ) -> Result<Loaded, String> {
-    for f in ["model.onnx", "vocab.json", "meta.json"] {
-        if !dir.join(f).exists() {
-            return Err(format!("Fichier manquant dans le dossier du modèle : {f}"));
+    let layout = asr::detect(dir).ok_or_else(|| {
+        "Dossier de modèle non reconnu (Wav2Vec2, Zipformer ou Whisper attendu)".to_string()
+    })?;
+    let architecture = layout.architecture();
+    match layout {
+        ModelLayout::Wav2Vec2 { model, lm } => {
+            let meta_json = fs::read_to_string(dir.join("meta.json")).map_err(|e| e.to_string())?;
+            let vocab_json =
+                fs::read_to_string(dir.join("vocab.json")).map_err(|e| e.to_string())?;
+            let meta = ctc::load_meta(&meta_json, &vocab_json)?;
+            let lm = load_lm(lm)?;
+            let (session, device) = make_session(&model, mode, threads)?;
+            let sample_rate = meta.sample_rate;
+            Ok(Loaded {
+                name: name.to_string(),
+                engine: Engine::Wav2Vec2 { session, meta, lm },
+                device,
+                sample_rate,
+                architecture,
+            })
+        }
+        ModelLayout::Zipformer { model, tokens, lm } => {
+            let lm = load_lm(lm)?;
+            let (session, device) = make_session(&model, mode, threads)?;
+            let engine = ZipformerCtc::new(session, &tokens, lm)
+                .map_err(|e| format!("Chargement du modèle Zipformer impossible : {e}"))?;
+            Ok(Loaded {
+                name: name.to_string(),
+                engine: Engine::Zipformer(engine),
+                device,
+                sample_rate: 16_000,
+                architecture,
+            })
+        }
+        ModelLayout::Whisper(files) => {
+            let (encoder, mut device) = make_session(&files.encoder, mode, threads)?;
+            let decoder = match files.decoder {
+                WhisperDecoder::Merged(path) => {
+                    let (session, d) = make_session(&path, mode, threads)?;
+                    if d != device {
+                        device = "CPU".to_string();
+                    }
+                    WhisperDecoderSessions::Merged(session)
+                }
+                WhisperDecoder::Separate { decoder, with_past } => {
+                    let (prefill, d1) = make_session(&decoder, mode, threads)?;
+                    let (step, d2) = make_session(&with_past, mode, threads)?;
+                    if d1 != device || d2 != device {
+                        device = "CPU".to_string();
+                    }
+                    WhisperDecoderSessions::Separate { prefill, step }
+                }
+            };
+            let engine = WhisperEngine::new(
+                encoder,
+                decoder,
+                &files.config,
+                &files.tokenizer,
+                files.generation_config.as_deref(),
+            )
+            .map_err(|e| format!("Chargement du modèle Whisper impossible : {e}"))?;
+            Ok(Loaded {
+                name: name.to_string(),
+                engine: Engine::Whisper(engine),
+                device,
+                sample_rate: 16_000,
+                architecture,
+            })
         }
     }
-    let meta_json = fs::read_to_string(dir.join("meta.json")).map_err(|e| e.to_string())?;
-    let vocab_json = fs::read_to_string(dir.join("vocab.json")).map_err(|e| e.to_string())?;
-    let meta = ctc::load_meta(&meta_json, &vocab_json)?;
-
-    let (session, device) = make_session(&dir.join("model.onnx"), mode, threads)?;
-
-    Ok(Loaded {
-        name: name.to_string(),
-        session,
-        meta,
-        device,
-    })
 }
 
 fn ensure_loaded(
@@ -375,22 +472,36 @@ fn ensure_loaded(
     Ok(())
 }
 
-fn run_chunk(loaded: &mut Loaded, audio: &[f32]) -> Result<String, String> {
-    // Une seule copie : le Tensor exige un Vec possédé.
-    let mut buf = audio.to_vec();
-    if loaded.meta.do_normalize {
-        ctc::normalize(&mut buf);
+fn runtime_error(e: String) -> String {
+    if is_oom_message(&e) {
+        oom_infer_error(&e)
+    } else {
+        e
     }
-    let n = buf.len();
-    let input = Tensor::from_array(([1_usize, n], buf)).map_err(oom_infer_error)?;
-    let outputs = loaded
-        .session
-        .run(ort::inputs![input])
-        .map_err(oom_infer_error)?;
-    let (_shape, logits) = outputs[0]
-        .try_extract_tensor::<f32>()
-        .map_err(|e| e.to_string())?;
-    Ok(ctc::decode_greedy(logits, &loaded.meta))
+}
+
+fn run_chunk(loaded: &mut Loaded, audio: &[f32], lm_params: LmParams) -> Result<String, String> {
+    match &mut loaded.engine {
+        Engine::Wav2Vec2 { session, meta, lm } => {
+            // Une seule copie : le Tensor exige un Vec possédé.
+            let mut buf = audio.to_vec();
+            if meta.do_normalize {
+                ctc::normalize(&mut buf);
+            }
+            let n = buf.len();
+            let input = Tensor::from_array(([1_usize, n], buf)).map_err(oom_infer_error)?;
+            let outputs = session.run(ort::inputs![input]).map_err(oom_infer_error)?;
+            let (_shape, logits) = outputs[0]
+                .try_extract_tensor::<f32>()
+                .map_err(|e| e.to_string())?;
+            Ok(match lm {
+                Some(lm) => ctc::decode_with_lm(logits, meta, lm, &lm_params),
+                None => ctc::decode_greedy(logits, meta),
+            })
+        }
+        Engine::Zipformer(engine) => engine.transcribe(audio, &lm_params).map_err(runtime_error),
+        Engine::Whisper(engine) => engine.transcribe(audio).map_err(runtime_error),
+    }
 }
 
 /// Progression émise vers l'interface après chaque morceau transcrit.
@@ -404,22 +515,29 @@ fn transcribe_blocking(
     loaded: &mut Loaded,
     wav: &[u8],
     chunk_secs: f32,
+    lm_params: LmParams,
     app: &AppHandle,
     is_cancelled: &dyn Fn() -> bool,
 ) -> Result<String, String> {
     let (samples, rate) = ctc::parse_wav(wav)?;
     // Le chemin natif livre déjà du 16 kHz : recopier tout le signal (plusieurs
     // dizaines de Mo pour une heure d'audio) ne servirait à rien.
-    let audio = if rate == loaded.meta.sample_rate {
+    let audio = if rate == loaded.sample_rate {
         samples
     } else {
-        ctc::resample(&samples, rate, loaded.meta.sample_rate)
+        ctc::resample(&samples, rate, loaded.sample_rate)
     };
     if audio.len() < MIN_CHUNK_SAMPLES {
         return Err("Audio trop court".into());
     }
 
-    let chunks = ctc::split_chunks(&audio, loaded.meta.sample_rate, chunk_secs);
+    // Whisper est entraîné sur des fenêtres de 30 s maximum.
+    let chunk_secs = if loaded.architecture == Architecture::Whisper {
+        chunk_secs.min(WHISPER_MAX_CHUNK_SECS)
+    } else {
+        chunk_secs
+    };
+    let chunks = ctc::split_chunks(&audio, loaded.sample_rate, chunk_secs);
     let total = chunks.len();
     let emit = |done: usize| {
         let _ = app.emit("transcribe-progress", TranscribeProgress { done, total });
@@ -435,7 +553,7 @@ fn transcribe_blocking(
             emit(i + 1);
             continue;
         }
-        match run_chunk(loaded, &audio[start..end]) {
+        match run_chunk(loaded, &audio[start..end], lm_params) {
             Ok(text) => {
                 if !text.is_empty() {
                     parts.push(text);
@@ -453,7 +571,7 @@ fn transcribe_blocking(
                     if e2 - s < MIN_CHUNK_SAMPLES {
                         continue;
                     }
-                    match run_chunk(loaded, &audio[s..e2]) {
+                    match run_chunk(loaded, &audio[s..e2], lm_params) {
                         Ok(t) => {
                             if !t.is_empty() {
                                 retried.push(t);
@@ -490,14 +608,23 @@ pub fn list_local_models(app: AppHandle) -> Result<Vec<LocalModelInfo>, String> 
         .flatten()
         .filter(|e| e.path().is_dir()) // suit les liens ; ignore un lien dont la cible est absente
         .filter(|e| fsops::valid_name(&e.file_name().to_string_lossy()))
-        .filter(|e| fsops::has_model_files(&e.path()))
-        .map(|e| {
+        .filter_map(|e| {
+            let layout = asr::detect(&e.path())?;
+            let arch = layout.architecture();
+            let lm = layout
+                .lm_file()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                .map(str::to_string);
             let name = e.file_name().to_string_lossy().to_string();
-            LocalModelInfo {
+            Some(LocalModelInfo {
                 id: name.clone(),
                 size_mb: dir_size_mb(&e.path()),
                 name,
-            }
+                architecture: arch.as_str().to_string(),
+                architecture_label: arch.label().to_string(),
+                lm,
+            })
         })
         .collect();
     models.sort_by(|a, b| a.name.cmp(&b.name));
@@ -678,6 +805,10 @@ pub async fn transcribe_wav(
         .cpu_threads
         .lock()
         .map_err(|_| "Verrou cpu_threads indisponible".to_string())?;
+    let lm_params = *state
+        .lm_params
+        .lock()
+        .map_err(|_| "Verrou lm_params indisponible".to_string())?;
     // Génération de cette transcription : `cancel_transcription` invalide les anciennes.
     let my_id = {
         let mut g = state
@@ -697,7 +828,7 @@ pub async fn transcribe_wav(
             .map_err(|_| "Verrou du modèle indisponible".to_string())?;
         ensure_loaded(&mut guard, &dir, &model, &mode, threads)?;
         let loaded = guard.as_mut().ok_or("Aucun modèle chargé")?;
-        transcribe_blocking(loaded, &wav, chunk_secs, &app, &|| {
+        transcribe_blocking(loaded, &wav, chunk_secs, lm_params, &app, &|| {
             run_id.lock().map(|g| *g != my_id).unwrap_or(false)
         })
     })
@@ -727,8 +858,7 @@ pub async fn import_local_model(
     let src = PathBuf::from(&source);
     if !src.is_dir() || !fsops::has_model_files(&src) {
         return Err(
-            "Ce dossier n'est pas un modèle exporté (model.onnx, vocab.json et meta.json attendus)"
-                .into(),
+            "Ce dossier n'est pas un modèle local reconnu (Wav2Vec2, Zipformer ou Whisper)".into(),
         );
     }
     let name = src
@@ -853,6 +983,41 @@ pub async fn set_local_device(state: State<'_, LocalState>, device: String) -> R
 /// Le modèle chargé est libéré si la valeur change réellement, pour que le
 /// prochain chargement l'applique. Idempotent (même principe que
 /// `set_local_device`).
+/// Règle les paramètres de décodage KenLM (poids, bonus mot, taille du
+/// faisceau). Appliqués immédiatement (sans recharger le modèle ONNX).
+#[tauri::command]
+pub fn set_local_lm_params(
+    state: State<'_, LocalState>,
+    lm_weight: f32,
+    lm_word_bonus: f32,
+    lm_beam_size: u32,
+) -> Result<(), String> {
+    if !lm_weight.is_finite() || !(0.0..=5.0).contains(&lm_weight) {
+        return Err(format!(
+            "Poids LM invalide : {lm_weight} (attendu entre 0 et 5)"
+        ));
+    }
+    if !lm_word_bonus.is_finite() || !(-10.0..=10.0).contains(&lm_word_bonus) {
+        return Err(format!(
+            "Bonus mot invalide : {lm_word_bonus} (attendu entre -10 et 10)"
+        ));
+    }
+    if !(1..=32).contains(&lm_beam_size) {
+        return Err(format!(
+            "Taille de faisceau invalide : {lm_beam_size} (attendu entre 1 et 32)"
+        ));
+    }
+    *state
+        .lm_params
+        .lock()
+        .map_err(|_| "Verrou lm_params indisponible".to_string())? = LmParams {
+        weight: lm_weight,
+        word_bonus: lm_word_bonus,
+        beam_size: lm_beam_size as usize,
+    };
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn set_cpu_threads(state: State<'_, LocalState>, threads: u32) -> Result<(), String> {
     if threads > 64 {

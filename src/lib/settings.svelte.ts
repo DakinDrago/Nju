@@ -16,6 +16,12 @@ export type Settings = {
   speaker: string;
   /** Découpage des longs audios : durée max par morceau (s) */
   chunkSecs: number;
+  /** Poids du modèle de langue KenLM (0 = ignore le score de langue) */
+  lmWeight: number;
+  /** Bonus par mot complété avec le modèle de langue (log naturel) */
+  lmWordBonus: number;
+  /** Taille du faisceau CTC quand un modèle de langue est présent */
+  lmBeamSize: number;
   /** Timeout du test de connexion serveur (s) */
   serverTestTimeout: number;
   /** Timeout de la transcription serveur (s) */
@@ -47,6 +53,9 @@ const defaults: Settings = {
   language: "fmp",
   speaker: "speaker_001",
   chunkSecs: 25,
+  lmWeight: 0.5,
+  lmWordBonus: 0,
+  lmBeamSize: 8,
   serverTestTimeout: 5,
   serverTranscribeTimeout: 120,
   historyLimit: 100,
@@ -78,6 +87,9 @@ function sanitize(saved: Partial<Settings>): Settings {
         ? saved.speaker.trim().slice(0, 64)
         : defaults.speaker,
     chunkSecs: sanitizeNumber(saved.chunkSecs, defaults.chunkSecs, 5, 120),
+    lmWeight: sanitizeNumber(saved.lmWeight, defaults.lmWeight, 0, 5),
+    lmWordBonus: sanitizeNumber(saved.lmWordBonus, defaults.lmWordBonus, -10, 10),
+    lmBeamSize: Math.round(sanitizeNumber(saved.lmBeamSize, defaults.lmBeamSize, 1, 32)),
     serverTestTimeout: Math.round(sanitizeNumber(saved.serverTestTimeout, defaults.serverTestTimeout, 1, 120)),
     serverTranscribeTimeout: Math.round(
       sanitizeNumber(saved.serverTranscribeTimeout, defaults.serverTranscribeTimeout, 10, 1800),
@@ -125,6 +137,20 @@ class SettingsStore {
     } catch (e) {
       console.error("Comportement fermeture non appliqué:", e);
     }
+    await this.applyLocalLm();
+  }
+
+  /** Applique les réglages de décodage KenLM au moteur local (sans recharger le modèle). */
+  async applyLocalLm() {
+    try {
+      await invoke("set_local_lm_params", {
+        lmWeight: this.data.lmWeight,
+        lmWordBonus: this.data.lmWordBonus,
+        lmBeamSize: this.data.lmBeamSize,
+      });
+    } catch (e) {
+      console.error("Réglages KenLM non appliqués:", e);
+    }
   }
 
   update(patch: Partial<Settings>) {
@@ -133,6 +159,7 @@ class SettingsStore {
       localStorage.setItem(KEY, JSON.stringify(this.data));
     } catch {}
     persistStorageSnapshot();
+    void this.applyLocalLm();
   }
 
   reset() {

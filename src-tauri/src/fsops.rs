@@ -3,10 +3,9 @@
 use std::fs;
 use std::path::Path;
 
-pub const REQUIRED: [&str; 3] = ["model.onnx", "vocab.json", "meta.json"];
-
+/// Vrai si le dossier contient un modèle local reconnu (Wav2Vec2, Zipformer ou Whisper).
 pub fn has_model_files(dir: &Path) -> bool {
-    REQUIRED.iter().all(|f| dir.join(f).exists())
+    crate::asr::detect(dir).is_some()
 }
 
 /// Un nom de modèle = un nom de dossier simple, ni caché ni avec chemin.
@@ -17,25 +16,37 @@ pub fn valid_name(name: &str) -> bool {
         && !name.contains("..")
 }
 
-/// Copie les fichiers du modèle dans un dossier temporaire caché, puis le renomme :
-/// un modèle à moitié copié n'apparaît jamais dans la liste.
+fn copy_tree(src: &Path, dst: &Path) -> Result<(), String> {
+    fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+    for entry in fs::read_dir(src).map_err(|e| e.to_string())?.flatten() {
+        let path = entry.path();
+        let target = dst.join(entry.file_name());
+        if path.is_dir() {
+            copy_tree(&path, &target)?;
+        } else if path.is_file() {
+            fs::copy(&path, &target).map_err(|e| {
+                format!(
+                    "Copie de {} impossible : {e}",
+                    entry.file_name().to_string_lossy()
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// Copie les fichiers du modèle (sous-dossiers compris, ex. `onnx/` de Whisper)
+/// dans un dossier temporaire caché, puis le renomme : un modèle à moitié copié
+/// n'apparaît jamais dans la liste.
 pub fn copy_model(src: &Path, root: &Path, name: &str, dst: &Path) -> Result<(), String> {
     let tmp = root.join(format!(".{name}.partial"));
     let _ = fs::remove_dir_all(&tmp);
-    fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
 
     let result = (|| -> Result<(), String> {
-        for entry in fs::read_dir(src).map_err(|e| e.to_string())?.flatten() {
-            let path = entry.path();
-            if path.is_file() {
-                fs::copy(&path, tmp.join(entry.file_name())).map_err(|e| {
-                    format!(
-                        "Copie de {} impossible : {e}",
-                        entry.file_name().to_string_lossy()
-                    )
-                })?;
-            }
+        if !src.is_dir() {
+            return Err(format!("Dossier source introuvable : {}", src.display()));
         }
+        copy_tree(src, &tmp)?;
         fs::rename(&tmp, dst).map_err(|e| e.to_string())
     })();
 
@@ -80,10 +91,18 @@ mod tests {
 
     fn fake_model(dir: &Path) {
         fs::create_dir_all(dir).unwrap();
-        for f in REQUIRED {
+        for f in ["model.onnx", "vocab.json", "meta.json"] {
             fs::write(dir.join(f), f.as_bytes()).unwrap();
         }
         fs::write(dir.join("model.onnx.data"), vec![7u8; 10_000]).unwrap();
+    }
+
+    fn fake_whisper(dir: &Path) {
+        fs::create_dir_all(dir.join("onnx")).unwrap();
+        fs::write(dir.join("config.json"), b"{}").unwrap();
+        fs::write(dir.join("tokenizer.json"), b"{}").unwrap();
+        fs::write(dir.join("onnx/encoder_model.onnx"), b"enc").unwrap();
+        fs::write(dir.join("onnx/decoder_model_merged.onnx"), b"dec").unwrap();
     }
 
     #[test]
@@ -108,6 +127,20 @@ mod tests {
     }
 
     #[test]
+    fn detecte_zipformer_et_whisper() {
+        let t = tmpdir("detect-multi");
+        let z = t.join("zip");
+        fs::create_dir_all(&z).unwrap();
+        fs::write(z.join("model.onnx"), b"x").unwrap();
+        fs::write(z.join("tokens.txt"), b"<blk> 0\n").unwrap();
+        assert!(has_model_files(&z));
+        let w = t.join("whisper");
+        fake_whisper(&w);
+        assert!(has_model_files(&w));
+        let _ = fs::remove_dir_all(&t);
+    }
+
+    #[test]
     fn copie_tous_les_fichiers_sans_laisser_de_dossier_temporaire() {
         let t = tmpdir("copy");
         let (src, root) = (t.join("source/modele-test"), t.join("models"));
@@ -124,6 +157,29 @@ mod tests {
         );
         assert!(!root.join(".modele-test.partial").exists());
         assert!(src.exists(), "la source doit rester intacte");
+        let _ = fs::remove_dir_all(&t);
+    }
+
+    #[test]
+    fn copie_recursive_des_sous_dossiers() {
+        let t = tmpdir("copy-whisper");
+        let (src, root) = (t.join("source/whisper"), t.join("models"));
+        fake_whisper(&src);
+        fs::create_dir_all(&root).unwrap();
+        let dst = root.join("whisper");
+
+        copy_model(&src, &root, "whisper", &dst).unwrap();
+
+        assert!(has_model_files(&dst));
+        assert_eq!(
+            fs::read(dst.join("onnx/encoder_model.onnx")).unwrap(),
+            b"enc"
+        );
+        assert_eq!(
+            fs::read(dst.join("onnx/decoder_model_merged.onnx")).unwrap(),
+            b"dec"
+        );
+        assert!(!root.join(".whisper.partial").exists());
         let _ = fs::remove_dir_all(&t);
     }
 

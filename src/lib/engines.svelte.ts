@@ -12,7 +12,17 @@ export type ServerEngine = {
 };
 
 /** Modèle ONNX installé dans le dossier « models » de l'appli (id = nom du sous-dossier). */
-export type LocalModel = { id: string; name: string; sizeMb: number };
+export type LocalModel = {
+  id: string;
+  name: string;
+  sizeMb: number;
+  /** Architecture détectée : "wav2vec2", "zipformer" ou "whisper". */
+  architecture: string;
+  /** Libellé lisible de l'architecture (« Wav2Vec2 CTC », etc.). */
+  architectureLabel: string;
+  /** Fichier KenLM détecté dans le dossier du modèle, ou null. */
+  lm: string | null;
+};
 
 export type ActiveEngine =
   | ({ kind: "server" } & ServerEngine)
